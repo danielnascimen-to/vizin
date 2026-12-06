@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import {
   useCallback,
   useEffect,
@@ -124,6 +125,13 @@ export function MeusNegocios({
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (sucesso) toast.success(sucesso);
+  }, [sucesso, toast]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
 
   const [resumosEmp, setResumosEmp] = useState<Record<number, AvaliacaoResumo>>({});
   const [resumosSrv, setResumosSrv] = useState<Record<number, AvaliacaoResumo>>({});

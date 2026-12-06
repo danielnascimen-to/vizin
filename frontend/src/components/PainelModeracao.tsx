@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import type {
@@ -130,6 +131,13 @@ export function PainelModeracao({
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [feedback, setFeedback] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (feedback) toast.success(feedback);
+  }, [feedback, toast]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
   const [motivos, setMotivos] = useState<Record<number, string>>({});
   const [rejeitandoId, setRejeitandoId] = useState<number | null>(null);
   const [chatAbertoId, setChatAbertoId] = useState<number | null>(

@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
@@ -100,6 +101,13 @@ export function PainelUsuariosAdmin({
 
   const [erro, setErro] = useState('');
   const [feedback, setFeedback] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (feedback) toast.success(feedback);
+  }, [feedback, toast]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
   const [processandoId, setProcessandoId] = useState<number | null>(null);
   const [confirmacao, setConfirmacao] = useState<ConfirmacaoPendente | null>(null);
   const [confirmando, setConfirmando] = useState(false);

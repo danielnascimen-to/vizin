@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { useToast } from './context/useToast';
 import { useAuth } from './context/useAuth';
 import { useNotifications } from './hooks/useNotifications';
 import { useTheme } from './hooks/useTheme';
@@ -27,6 +29,7 @@ const INITIAL_MURAL_STATE: MuralState = {
 
 function AppContent() {
   const { user, isAuthenticated, isAdmin, loading } = useAuth();
+  const uiToast = useToast();
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<AppTab>(() => pathToTab(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
@@ -166,7 +169,10 @@ function AppContent() {
         unreadCount={unreadCount}
         onSelectNotification={handleAbrirNotificacao}
         onMarkAllRead={marcarTodasComoLidas}
-        onClearAllNotifications={limparNotificacoes}
+        onClearAllNotifications={() => {
+          limparNotificacoes();
+          uiToast.info('Notificações limpas.');
+        }}
         onChangeTab={(tab) => {
           if (tab !== 'servicos') {
             setOrigemMural(false);
@@ -357,8 +363,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ToastProvider>
   );
 }

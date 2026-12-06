@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
 import { ConfirmModal } from './ConfirmModal';
@@ -86,6 +87,13 @@ export function AvaliacoesModal({
   const [excluindoAvaliacao, setExcluindoAvaliacao] = useState(false);
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (sucesso) toast.success(sucesso);
+  }, [sucesso, toast]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
 
   const alvoTipo = alvo?.tipo ?? null;
   const alvoId = alvo?.id ?? null;

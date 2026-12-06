@@ -3996,3 +3996,110 @@ h3,
   justify-content: center;
 }
 /* === POLIMENTO PERFIL, CONFIRMACAO E MOBILE AVALIACOES (END) === */
+
+/* === TOAST ALERTS GLOBAIS (START) === */
+.toast-stack {
+  position: fixed;
+  top: 5rem;
+  right: 1.25rem;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: min(380px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+  animation: toastSlideIn 0.2s ease-out;
+}
+
+.toast-card-success { border-left-color: #12B76A; }
+.toast-card-error   { border-left-color: #EF4444; }
+.toast-card-warning { border-left-color: #F59E0B; }
+.toast-card-info    { border-left-color: #3B82F6; }
+
+.toast-card-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #FFFFFF;
+  margin-top: 0.05rem;
+}
+
+.toast-card-success .toast-card-icon { background: #12B76A; }
+.toast-card-error .toast-card-icon   { background: #EF4444; }
+.toast-card-warning .toast-card-icon { background: #F59E0B; }
+.toast-card-info .toast-card-icon    { background: #3B82F6; }
+
+.toast-card-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.toast-card-title {
+  display: block;
+  font-size: 0.9rem;
+  margin-bottom: 0.15rem;
+}
+
+.toast-card-msg {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.toast-card-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.15rem 0.3rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.toast-card-close:hover {
+  color: var(--text);
+  background: var(--surface-tint);
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .toast-stack {
+    top: 4.5rem;
+    right: 0.75rem;
+    left: 0.75rem;
+    width: auto;
+  }
+}
+/* === TOAST ALERTS GLOBAIS (END) === */

@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
@@ -74,6 +75,13 @@ export function CatalogoServicos({
   const [avisoDenuncia, setAvisoDenuncia] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (avisoDenuncia) toast.success(avisoDenuncia);
+  }, [avisoDenuncia, toast]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
   const [resumosAvaliacoes, setResumosAvaliacoes] = useState<Record<number, AvaliacaoResumo>>({});
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<Servico | null>(null);
 

@@ -1,3 +1,4 @@
+import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, ApiError, getErrorMessage } from '../services/api';
@@ -45,6 +46,19 @@ export function MeuPerfil() {
   const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [erroEmail, setErroEmail] = useState('');
   const [sucessoEmail, setSucessoEmail] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (sucessoPerfil) toast.success(sucessoPerfil);
+  }, [sucessoPerfil, toast]);
+  useEffect(() => {
+    if (erroPerfil) toast.error(erroPerfil);
+  }, [erroPerfil, toast]);
+  useEffect(() => {
+    if (sucessoEmail) toast.success(sucessoEmail);
+  }, [sucessoEmail, toast]);
+  useEffect(() => {
+    if (erroEmail) toast.error(erroEmail);
+  }, [erroEmail, toast]);
 
   const carregar = useCallback(async () => {
     setLoading(true);
