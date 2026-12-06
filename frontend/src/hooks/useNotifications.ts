@@ -15,7 +15,7 @@ interface UseNotificationsParams {
   user: UsuarioMe | null;
 }
 
-function readSeenMap(storageKey: string | null): SeenMap {
+function readMap(storageKey: string | null): SeenMap {
   if (!storageKey) return {};
   try {
     const raw = localStorage.getItem(storageKey);
@@ -25,7 +25,7 @@ function readSeenMap(storageKey: string | null): SeenMap {
   }
 }
 
-function saveSeenMap(storageKey: string | null, map: SeenMap): void {
+function saveMap(storageKey: string | null, map: SeenMap): void {
   if (!storageKey) return;
   try {
     localStorage.setItem(storageKey, JSON.stringify(map));
@@ -65,6 +65,9 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
   const storageKey = userKey
     ? `vizin_notif_seen_${String(userKey).toLowerCase()}`
     : null;
+  const clearedKey = userKey
+    ? `vizin_notif_cleared_${String(userKey).toLowerCase()}`
+    : null;
 
   const [chatNotifications, setChatNotifications] = useState<NotificacaoItem[]>([]);
   const [systemNotifications, setSystemNotifications] = useState<NotificacaoItem[]>([]);
@@ -98,11 +101,11 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     (empreendedorId: number, ultimaMensagemId: number) => {
       if (!storageKey || !empreendedorId || !ultimaMensagemId) return;
 
-      const atual = readSeenMap(storageKey);
+      const atual = readMap(storageKey);
       const anterior = Number(atual[empreendedorId] || 0);
       if (ultimaMensagemId > anterior) {
         atual[empreendedorId] = ultimaMensagemId;
-        saveSeenMap(storageKey, atual);
+        saveMap(storageKey, atual);
       }
 
       knownChatIdsRef.current[empreendedorId] = Math.max(
@@ -141,7 +144,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
 
   const marcarTodasComoLidas = useCallback(() => {
     if (storageKey) {
-      const atual = readSeenMap(storageKey);
+      const atual = readMap(storageKey);
       for (const n of chatNotifications) {
         if (n.empreendedorId && n.ultimaMensagemId) {
           atual[n.empreendedorId] = Math.max(
@@ -151,7 +154,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
           knownChatIdsRef.current[n.empreendedorId] = atual[n.empreendedorId];
         }
       }
-      saveSeenMap(storageKey, atual);
+      saveMap(storageKey, atual);
     }
 
     setChatNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
@@ -159,6 +162,33 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     api.marcarTodasNotificacoesLidas().catch(() => {});
     dismissToast();
   }, [storageKey, chatNotifications, dismissToast]);
+
+  const limparNotificacoes = useCallback(() => {
+    if (storageKey && clearedKey) {
+      const seenAtual = readMap(storageKey);
+      const clearedAtual = readMap(clearedKey);
+      for (const n of chatNotifications) {
+        if (n.empreendedorId && n.ultimaMensagemId) {
+          seenAtual[n.empreendedorId] = Math.max(
+            Number(seenAtual[n.empreendedorId] || 0),
+            n.ultimaMensagemId
+          );
+          clearedAtual[n.empreendedorId] = Math.max(
+            Number(clearedAtual[n.empreendedorId] || 0),
+            n.ultimaMensagemId
+          );
+          knownChatIdsRef.current[n.empreendedorId] = seenAtual[n.empreendedorId];
+        }
+      }
+      saveMap(storageKey, seenAtual);
+      saveMap(clearedKey, clearedAtual);
+    }
+
+    setChatNotifications([]);
+    setSystemNotifications([]);
+    api.limparNotificacoes().catch(() => {});
+    dismissToast();
+  }, [storageKey, clearedKey, chatNotifications, dismissToast]);
 
   const verificarNotificacoes = useCallback(async () => {
     if (!isAuthenticated || !storageKey) return;
@@ -173,7 +203,8 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
 
       if (resumoRes.status === 'fulfilled' && Array.isArray(resumoRes.value)) {
         const lista: MensagemResumo[] = resumoRes.value;
-        const seenMap = readSeenMap(storageKey);
+        const seenMap = readMap(storageKey);
+        const clearedMap = readMap(clearedKey);
         const proximasChat: NotificacaoItem[] = [];
 
         for (const item of lista) {
@@ -182,6 +213,9 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
             : Boolean(item.ultimoAutorAdmin);
 
           if (!veioDoOutroLado) continue;
+
+          const clearedId = Number(clearedMap[item.empreendedorId] || 0);
+          if (item.ultimaMensagemId <= clearedId) continue;
 
           const seenId = Number(seenMap[item.empreendedorId] || 0);
           const prevKnownId = Number(knownChatIdsRef.current[item.empreendedorId] || 0);
@@ -244,7 +278,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
       const msg = err instanceof Error ? err.message : String(err);
       console.warn('[Notificações] Falha ao atualizar alertas:', msg);
     }
-  }, [isAuthenticated, isAdmin, storageKey, showToast]);
+  }, [isAuthenticated, isAdmin, storageKey, clearedKey, showToast]);
 
   useEffect(() => {
     initializedRef.current = false;
@@ -308,6 +342,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     dismissToast,
     marcarChatComoLido,
     marcarNotificacaoComoLida,
-    marcarTodasComoLidas
+    marcarTodasComoLidas,
+    limparNotificacoes
   };
 }

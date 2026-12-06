@@ -85,3 +85,13 @@ export function sanitizeExternalUrl(rawUrl?: string | null): string | null {
     return null;
   }
 }
+
+export function normalizeUrlWithHttps(rawUrl?: string | null): string | null {
+  if (!rawUrl || !String(rawUrl).trim()) return null;
+  const trimmed = String(rawUrl).trim();
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  const withProto = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed.replace(/^\/+/, '')}`;
+  return sanitizeExternalUrl(withProto) ?? withProto;
+}

@@ -124,8 +124,8 @@ public class EmpreendedorService {
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
 
         String email = request.email().trim().toLowerCase();
-        if (repository.existsByEmailIgnoreCase(email)) {
-            throw new ConflitoException("Já existe um empreendedor cadastrado com este e-mail.");
+        if (repository.existeEmailDeOutroUsuario(email, principal.getId())) {
+            throw new ConflitoException("Este e-mail já está em uso por outro empreendedor.");
         }
 
         Usuario dono = usuarioRepository.findById(principal.getId())
@@ -159,8 +159,12 @@ public class EmpreendedorService {
         validarPropriedade(empreendedor, "Você não tem permissão para alterar este empreendedor.");
 
         String email = request.email().trim().toLowerCase();
-        if (repository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
-            throw new ConflitoException("Já existe outro empreendedor cadastrado com este e-mail.");
+        Long donoAtualId = extrairDonoId(empreendedor);
+        boolean emailEmConflito = donoAtualId != null
+                ? repository.existeEmailDeOutroUsuarioExcluindoId(email, id, donoAtualId)
+                : repository.existsByEmailIgnoreCaseAndIdNot(email, id);
+        if (emailEmConflito) {
+            throw new ConflitoException("Este e-mail já está em uso por outro empreendedor.");
         }
 
         aplicarDados(empreendedor, request, email);
@@ -294,8 +298,15 @@ public class EmpreendedorService {
             return null;
         }
         String limpo = valor.trim();
-        if (!limpo.startsWith("http://") && !limpo.startsWith("https://")) {
-            throw new IllegalArgumentException("O site/portfólio deve começar com http:// ou https://");
+        String lower = limpo.toLowerCase();
+        if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+            throw new IllegalArgumentException("Link de site/portfólio inválido.");
+        }
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            limpo = "https://" + limpo.replaceFirst("^/+", "");
+        }
+        if (limpo.contains(" ") || limpo.length() > 255) {
+            throw new IllegalArgumentException("Informe um link válido para o site/portfólio (sem espaços).");
         }
         return limpo;
     }
@@ -305,21 +316,23 @@ public class EmpreendedorService {
             return null;
         }
         String limpo = valor.trim();
-        if (limpo.startsWith("http://") || limpo.startsWith("https://")) {
-            if (limpo.length() > 1000) {
-                throw new IllegalArgumentException("O link da imagem deve ter no máximo 1000 caracteres.");
-            }
-            return limpo;
-        }
         if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
             if (limpo.length() > 600000) {
                 throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
             }
             return limpo;
         }
-        throw new IllegalArgumentException(
-                "Formato de imagem inválido. Envie um arquivo PNG, JPG ou WebP ou informe uma URL http(s)://."
-        );
+        String lower = limpo.toLowerCase();
+        if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+            throw new IllegalArgumentException("Formato de imagem inválido.");
+        }
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            limpo = "https://" + limpo.replaceFirst("^/+", "");
+        }
+        if (limpo.contains(" ") || limpo.length() > 1000) {
+            throw new IllegalArgumentException("O link da imagem é inválido ou excede 1000 caracteres.");
+        }
+        return limpo;
     }
 
     private String normalizarFiltro(String valor) {

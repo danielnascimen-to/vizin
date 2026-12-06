@@ -17,6 +17,7 @@ interface NavbarProps {
   unreadCount?: number;
   onSelectNotification?: (item: NotificacaoItem) => void;
   onMarkAllRead?: () => void;
+  onClearAllNotifications?: () => void;
 }
 
 function getShortName(fullName?: string): string {
@@ -34,7 +35,8 @@ export function Navbar({
   notifications = [],
   unreadCount = 0,
   onSelectNotification,
-  onMarkAllRead
+  onMarkAllRead,
+  onClearAllNotifications
 }: NavbarProps) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -208,6 +210,7 @@ export function Navbar({
                   onSelectNotification?.(item);
                 }}
                 onMarkAllRead={onMarkAllRead}
+                onClearAll={onClearAllNotifications}
               />
             )}
 

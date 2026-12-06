@@ -120,6 +120,18 @@ public class NotificacaoService {
         }
     }
 
+    @Transactional
+    public void limparTodas() {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        if (principal.isAdmin()) {
+            repository.limparParaAdmin(principal.getId());
+        } else {
+            repository.limparDoUsuario(principal.getId());
+        }
+    }
+
     private String limitar(String texto, int max) {
         if (texto == null) return "";
         String limpo = texto.trim();

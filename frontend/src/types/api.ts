@@ -25,6 +25,7 @@ export interface UsuarioAdmin {
   email: string;
   role: Role;
   ativo: boolean;
+  adminPrincipal?: boolean;
 }
 
 export interface Empreendedor {
@@ -119,7 +120,7 @@ export interface MensagemResumo {
 export interface NotificacaoAcao {
   tab?: string;
   empreendedorId?: number;
-  secao?: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails';
+  secao?: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio';
   alvoId?: number;
   abrirAvaliacoes?: boolean;
   tipoAvaliacao?: TipoAvaliacao;
@@ -147,7 +148,7 @@ export interface NotificacaoBackend {
   titulo: string;
   descricao: string;
   targetTab: string | null;
-  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | null;
+  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio' | null;
   referenciaId: number | null;
   lida: boolean;
   criadoEm: string;
@@ -278,4 +279,17 @@ export interface AtualizarPerfilPayload {
   dataNascimento: string;
   senhaAtual?: string;
   novaSenha?: string;
+}
+
+export interface SolicitacaoExclusaoNegocio {
+  id: number;
+  empreendedorId: number | null;
+  nomeNegocio: string;
+  ramoAtuacao: string;
+  solicitanteNome: string;
+  motivo: string;
+  status: 'PENDENTE' | 'APROVADA' | 'REJEITADA' | string;
+  respostaAdmin: string | null;
+  criadoEm: string;
+  resolvidoEm: string | null;
 }

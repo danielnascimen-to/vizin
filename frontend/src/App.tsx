@@ -52,7 +52,8 @@ function AppContent() {
     dismissToast,
     marcarChatComoLido,
     marcarNotificacaoComoLida,
-    marcarTodasComoLidas
+    marcarTodasComoLidas,
+    limparNotificacoes
   } = useNotifications({
     isAuthenticated,
     isAdmin,
@@ -165,6 +166,7 @@ function AppContent() {
         unreadCount={unreadCount}
         onSelectNotification={handleAbrirNotificacao}
         onMarkAllRead={marcarTodasComoLidas}
+        onClearAllNotifications={limparNotificacoes}
         onChangeTab={(tab) => {
           if (tab !== 'servicos') {
             setOrigemMural(false);

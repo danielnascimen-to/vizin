@@ -3,6 +3,7 @@ package com.vizin.controller;
 import com.vizin.dto.NotificacaoResponse;
 import com.vizin.service.NotificacaoService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,6 +36,12 @@ public class NotificacaoController {
     @PatchMapping("/marcar-todas-lidas")
     public ResponseEntity<Void> marcarTodasComoLidas() {
         service.marcarTodasComoLidas();
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping
+    public ResponseEntity<Void> limparTodas() {
+        service.limparTodas();
         return ResponseEntity.noContent().build();
     }
 }

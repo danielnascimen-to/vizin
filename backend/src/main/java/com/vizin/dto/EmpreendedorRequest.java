@@ -3,7 +3,6 @@ package com.vizin.dto;
 import com.vizin.enums.TipoAtendimento;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record EmpreendedorRequest(
@@ -38,10 +37,6 @@ public record EmpreendedorRequest(
         String instagram,
 
         @Size(max = 255, message = "O link de portfólio/site deve ter no máximo 255 caracteres.")
-        @Pattern(
-                regexp = "^\\s*$|^https?://\\S+.*$",
-                message = "O site/portfólio deve começar com http:// ou https://"
-        )
         String sitePortfolio,
 
         @Size(max = 600000, message = "A imagem excede o tamanho máximo permitido.")

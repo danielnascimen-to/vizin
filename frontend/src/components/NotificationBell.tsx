@@ -13,6 +13,7 @@ interface NotificationBellProps {
   unreadCount?: number;
   onSelectNotification?: (item: NotificacaoItem) => void;
   onMarkAllRead?: () => void;
+  onClearAll?: () => void;
 }
 
 function formatarHora(iso?: string): string {
@@ -33,7 +34,8 @@ export function NotificationBell({
   notifications = [],
   unreadCount = 0,
   onSelectNotification,
-  onMarkAllRead
+  onMarkAllRead,
+  onClearAll
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -98,15 +100,26 @@ export function NotificationBell({
         <div className="notif-dropdown" role="dialog" aria-label="Central de notificações">
           <div className="notif-dropdown-header">
             <strong>Notificações</strong>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                className="btn-link-refresh"
-                onClick={() => onMarkAllRead?.()}
-              >
-                Marcar todas como lidas
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  className="btn-link-refresh"
+                  onClick={() => onMarkAllRead?.()}
+                >
+                  Marcar lidas
+                </button>
+              )}
+              {notifications.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-link-danger"
+                  onClick={() => onClearAll?.()}
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="notif-dropdown-list">

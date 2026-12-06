@@ -17,6 +17,27 @@ public interface EmpreendedorRepository extends JpaRepository<Empreendedor, Long
 
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 
+    @Query("""
+            SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
+            FROM Empreendedor e
+            WHERE LOWER(e.email) = LOWER(:email)
+              AND (e.usuario IS NULL OR e.usuario.id <> :usuarioId)
+            """)
+    boolean existeEmailDeOutroUsuario(@Param("email") String email, @Param("usuarioId") Long usuarioId);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END
+            FROM Empreendedor e
+            WHERE LOWER(e.email) = LOWER(:email)
+              AND e.id <> :id
+              AND (e.usuario IS NULL OR e.usuario.id <> :usuarioId)
+            """)
+    boolean existeEmailDeOutroUsuarioExcluindoId(
+            @Param("email") String email,
+            @Param("id") Long id,
+            @Param("usuarioId") Long usuarioId
+    );
+
     @Query(
             value = """
                     SELECT e FROM Empreendedor e

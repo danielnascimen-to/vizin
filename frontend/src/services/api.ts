@@ -10,6 +10,7 @@ import type {
   PerfilUsuario,
   AtualizarPerfilPayload,
   SolicitacaoAlteracaoEmail,
+  SolicitacaoExclusaoNegocio,
   SuportePayload,
   TipoAvaliacao,
   Empreendedor,
@@ -181,6 +182,28 @@ export const api = {
     request<PaginaResponse<Empreendedor>>(`/api/empreendedores${buildQuery(params)}`),
   buscarEmpreendedorPorId: (id: number) =>
     request<Empreendedor>(`/api/empreendedores/${id}`),
+  solicitarExclusaoNegocio: (id: number, motivo: string) =>
+    request<SolicitacaoExclusaoNegocio>(`/api/empreendedores/${id}/solicitar-exclusao`, {
+      method: 'POST',
+      body: { motivo },
+      auth: true
+    }),
+  listarMinhasExclusoesNegocio: () =>
+    request<SolicitacaoExclusaoNegocio[]>('/api/empreendedores/meus/exclusoes', { auth: true }),
+  listarExclusoesNegocioAdmin: (params: { status?: string; busca?: string } = {}) =>
+    request<SolicitacaoExclusaoNegocio[]>(
+      `/api/admin/empreendedores/exclusoes${buildQuery(params)}`,
+      { auth: true }
+    ),
+  decidirExclusaoNegocioAdmin: (
+    id: number,
+    payload: { status: 'APROVADA' | 'REJEITADA'; respostaAdmin?: string }
+  ) =>
+    request<SolicitacaoExclusaoNegocio>(`/api/admin/empreendedores/exclusoes/${id}`, {
+      method: 'PATCH',
+      body: payload,
+      auth: true
+    }),
   listarMeusEmpreendedores: (params?: QueryParams) =>
     request<PaginaResponse<Empreendedor>>(`/api/empreendedores/meus${buildQuery(params)}`, {
       auth: true
@@ -238,6 +261,8 @@ export const api = {
     request<void>(`/api/notificacoes/${id}/lida`, { method: 'PATCH', auth: true }),
   marcarTodasNotificacoesLidas: () =>
     request<void>('/api/notificacoes/marcar-todas-lidas', { method: 'PATCH', auth: true }),
+  limparNotificacoes: () =>
+    request<void>('/api/notificacoes', { method: 'DELETE', auth: true }),
   enviarSuporte: (payload: SuportePayload) =>
     request<SuporteMensagem>('/api/suporte', { method: 'POST', body: payload, auth: true }),
   listarSuporteAdmin: (params: { status?: string; busca?: string } = {}) =>

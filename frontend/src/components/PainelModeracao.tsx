@@ -7,6 +7,7 @@ import type {
   PaginaResponse,
   Servico,
   SolicitacaoExclusaoAvaliacao,
+  SolicitacaoExclusaoNegocio,
   StatusModeracao,
   SuporteMensagem
 } from '../types/api';
@@ -48,7 +49,7 @@ const EXCLUSAO_STATUS_TABS: Array<{ value: string; label: string }> = [
   { value: '', label: 'Todas' }
 ];
 
-export type ModeracaoSecao = 'empreendedores' | 'denuncias' | 'avaliacoes' | 'suporte';
+export type ModeracaoSecao = 'empreendedores' | 'denuncias' | 'avaliacoes' | 'exclusoes_negocio' | 'suporte';
 
 export interface ModeracaoNavInicial {
   secao?: ModeracaoSecao;
@@ -159,6 +160,16 @@ export function PainelModeracao({
   const [rejeitandoExclusaoId, setRejeitandoExclusaoId] = useState<number | null>(null);
   const [respostasExclusao, setRespostasExclusao] = useState<Record<number, string>>({});
 
+  // Exclusões de Negócios
+  const [statusExclNeg, setStatusExclNeg] = useState<string>('PENDENTE');
+  const [buscaExclNeg, setBuscaExclNeg] = useState('');
+  const [buscaExclNegAplicada, setBuscaExclNegAplicada] = useState('');
+  const [exclusoesNeg, setExclusoesNeg] = useState<SolicitacaoExclusaoNegocio[]>([]);
+  const [exclusoesNegPendentesCount, setExclusoesNegPendentesCount] = useState(0);
+  const [loadingExclNeg, setLoadingExclNeg] = useState(false);
+  const [rejeitandoExclNegId, setRejeitandoExclNegId] = useState<number | null>(null);
+  const [respostasExclNeg, setRespostasExclNeg] = useState<Record<number, string>>({});
+
   // Suporte
   const [statusSuporte, setStatusSuporte] = useState<string>('ABERTA');
   const [buscaSuporte, setBuscaSuporte] = useState('');
@@ -170,6 +181,7 @@ export function PainelModeracao({
   const carregarReqIdRef = useRef(0);
   const denunciasReqIdRef = useRef(0);
   const exclusoesReqIdRef = useRef(0);
+  const exclNegReqIdRef = useRef(0);
   const suporteReqIdRef = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -197,13 +209,15 @@ export function PainelModeracao({
 
   const atualizarContadoresAbertos = useCallback(async () => {
     try {
-      const [abertasDen, pendentesExcl, abertasSup] = await Promise.all([
+      const [abertasDen, pendentesExcl, pendentesExclNeg, abertasSup] = await Promise.all([
         api.listarDenunciasAdmin({ status: 'ABERTA' }),
         api.listarExclusoesAvaliacoesAdmin({ status: 'PENDENTE' }),
+        api.listarExclusoesNegocioAdmin({ status: 'PENDENTE' }),
         api.listarSuporteAdmin({ status: 'ABERTA' })
       ]);
       setDenunciasAbertasCount(Array.isArray(abertasDen) ? abertasDen.length : 0);
       setExclusoesPendentesCount(Array.isArray(pendentesExcl) ? pendentesExcl.length : 0);
+      setExclusoesNegPendentesCount(Array.isArray(pendentesExclNeg) ? pendentesExclNeg.length : 0);
       setSuporteAbertasCount(Array.isArray(abertasSup) ? abertasSup.length : 0);
     } catch {
       // Silencioso para não sobrescrever erros principais
@@ -260,6 +274,31 @@ export function PainelModeracao({
     }
   }, [statusExclusao, buscaExclusaoAplicada]);
 
+  const carregarExclusoesNeg = useCallback(async () => {
+    const reqId = ++exclNegReqIdRef.current;
+    setLoadingExclNeg(true);
+    setErro('');
+    try {
+      const lista = await api.listarExclusoesNegocioAdmin({
+        status: statusExclNeg,
+        busca: buscaExclNegAplicada
+      });
+      if (reqId !== exclNegReqIdRef.current) return;
+      const normalizada = Array.isArray(lista) ? lista : [];
+      setExclusoesNeg(normalizada);
+      if (statusExclNeg === 'PENDENTE' && !buscaExclNegAplicada) {
+        setExclusoesNegPendentesCount(normalizada.length);
+      }
+    } catch (err) {
+      if (reqId !== exclNegReqIdRef.current) return;
+      setErro(getErrorMessage(err));
+    } finally {
+      if (reqId === exclNegReqIdRef.current) {
+        setLoadingExclNeg(false);
+      }
+    }
+  }, [statusExclNeg, buscaExclNegAplicada]);
+
   const carregarSuporte = useCallback(async () => {
     const reqId = ++suporteReqIdRef.current;
     setLoadingSuporte(true);
@@ -288,6 +327,7 @@ export function PainelModeracao({
   useEffect(() => { carregar(); }, [carregar]);
   useEffect(() => { carregarDenuncias(); }, [carregarDenuncias]);
   useEffect(() => { carregarExclusoes(); }, [carregarExclusoes]);
+  useEffect(() => { carregarExclusoesNeg(); }, [carregarExclusoesNeg]);
   useEffect(() => { carregarSuporte(); }, [carregarSuporte]);
   useEffect(() => { atualizarContadoresAbertos(); }, [atualizarContadoresAbertos]);
 
@@ -317,6 +357,10 @@ export function PainelModeracao({
       setStatusExclusao('PENDENTE');
       setBuscaExclusao('');
       setBuscaExclusaoAplicada('');
+    } else if (navInicial.secao === 'exclusoes_negocio') {
+      setStatusExclNeg('PENDENTE');
+      setBuscaExclNeg('');
+      setBuscaExclNegAplicada('');
     } else if (navInicial.secao === 'suporte') {
       setStatusSuporte('ABERTA');
       setBuscaSuporte('');
@@ -445,6 +489,50 @@ export function PainelModeracao({
     }
   }
 
+  function aprovarExclusaoNegocio(sol: SolicitacaoExclusaoNegocio) {
+    setConfirmAcao({
+      title: 'Aprovar exclusão de negócio',
+      message: `Aprovar e excluir definitivamente o negócio "${sol.nomeNegocio}"?`,
+      detail: 'Os serviços vinculados também serão removidos e o empreendedor será notificado.',
+      danger: true,
+      run: async () => {
+        setProcessandoId(sol.id);
+        setErro('');
+        setFeedback('');
+        try {
+          await api.decidirExclusaoNegocioAdmin(sol.id, { status: 'APROVADA' });
+          setFeedback(`Solicitação #${sol.id} aprovada: o negócio "${sol.nomeNegocio}" foi excluído.`);
+          await Promise.all([carregarExclusoesNeg(), atualizarContadoresAbertos(), carregar()]);
+        } catch (err) {
+          setErro(getErrorMessage(err));
+        } finally {
+          setProcessandoId(null);
+        }
+      }
+    });
+  }
+
+  async function rejeitarExclusaoNegocio(sol: SolicitacaoExclusaoNegocio) {
+    const justificativa = (respostasExclNeg[sol.id] || '').trim();
+    setProcessandoId(sol.id);
+    setErro('');
+    setFeedback('');
+    try {
+      await api.decidirExclusaoNegocioAdmin(sol.id, {
+        status: 'REJEITADA',
+        respostaAdmin: justificativa || undefined
+      });
+      setRejeitandoExclNegId(null);
+      setRespostasExclNeg((prev) => ({ ...prev, [sol.id]: '' }));
+      setFeedback(`Solicitação #${sol.id} rejeitada: o negócio "${sol.nomeNegocio}" foi mantido.`);
+      await Promise.all([carregarExclusoesNeg(), atualizarContadoresAbertos()]);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setProcessandoId(null);
+    }
+  }
+
   async function atualizarSuporte(
     item: SuporteMensagem,
     status: 'ABERTA' | 'RESPONDIDA' | 'ARQUIVADA'
@@ -542,6 +630,16 @@ export function PainelModeracao({
           Exclusões de Avaliações
           {exclusoesPendentesCount > 0 && (
             <span className="notif-badge">{exclusoesPendentesCount}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={secao === 'exclusoes_negocio' ? 'chip active' : 'chip'}
+          onClick={() => setSecao('exclusoes_negocio')}
+        >
+          Exclusões de Negócios
+          {exclusoesNegPendentesCount > 0 && (
+            <span className="notif-badge">{exclusoesNegPendentesCount}</span>
           )}
         </button>
         <button
@@ -685,6 +783,133 @@ export function PainelModeracao({
                         className="btn btn-danger"
                         disabled={processandoId === sol.id}
                         onClick={() => rejeitarExclusaoAvaliacao(sol)}
+                      >
+                        Confirmar rejeição
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      ) : secao === 'exclusoes_negocio' ? (
+        <>
+          <div className="moderation-toolbar">
+            <div className="chip-row">
+              {EXCLUSAO_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.label}
+                  type="button"
+                  className={statusExclNeg === tab.value ? 'chip active' : 'chip'}
+                  onClick={() => setStatusExclNeg(tab.value)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <form
+              className="inline-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBuscaExclNegAplicada(buscaExclNeg);
+              }}
+            >
+              <input
+                type="search"
+                placeholder="Buscar por negócio, ramo, solicitante ou motivo..."
+                value={buscaExclNeg}
+                onChange={(e) => setBuscaExclNeg(e.target.value)}
+              />
+              {buscaExclNegAplicada && (
+                <button
+                  type="button"
+                  className="btn btn-clear-active"
+                  onClick={() => {
+                    setBuscaExclNeg('');
+                    setBuscaExclNegAplicada('');
+                  }}
+                >
+                  ✕ Limpar
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary">
+                Buscar
+              </button>
+            </form>
+          </div>
+
+          {loadingExclNeg ? (
+            <div className="state-box">Carregando solicitações de exclusão de negócios...</div>
+          ) : exclusoesNeg.length === 0 ? (
+            <div className="state-box">
+              Nenhuma solicitação de exclusão de negócio encontrada para este filtro.
+            </div>
+          ) : (
+            <div className="stack-list">
+              {exclusoesNeg.map((sol) => (
+                <article key={sol.id} className="moderation-card">
+                  <div className="moderation-info">
+                    <div className="card-top">
+                      <h3>
+                        Pedido #{sol.id} — {sol.nomeNegocio}
+                      </h3>
+                      <span className={exclusaoBadgeClass(sol.status)}>{sol.status}</span>
+                    </div>
+                    <p className="card-subtitle">
+                      Ramo: <strong>{sol.ramoAtuacao}</strong> • Solicitado por:{' '}
+                      <strong>{sol.solicitanteNome}</strong> • {formatarDataHora(sol.criadoEm)}
+                    </p>
+                    <div className="rejection-box">
+                      <strong>Motivo do empreendedor:</strong> {sol.motivo}
+                    </div>
+                    {sol.respostaAdmin && (
+                      <p className="small-meta" style={{ marginTop: '0.4rem' }}>
+                        <strong>Resposta da moderação:</strong> {sol.respostaAdmin}
+                      </p>
+                    )}
+                  </div>
+
+                  {sol.status === 'PENDENTE' && (
+                    <div className="moderation-actions">
+                      <button
+                        type="button"
+                        className="btn btn-approve"
+                        disabled={processandoId === sol.id}
+                        onClick={() => aprovarExclusaoNegocio(sol)}
+                      >
+                        Aprovar e excluir
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={processandoId === sol.id}
+                        onClick={() =>
+                          setRejeitandoExclNegId(rejeitandoExclNegId === sol.id ? null : sol.id)
+                        }
+                      >
+                        Rejeitar
+                      </button>
+                    </div>
+                  )}
+
+                  {rejeitandoExclNegId === sol.id && (
+                    <div className="reject-form">
+                      <input
+                        type="text"
+                        maxLength={300}
+                        placeholder="Justificativa para manter o negócio (opcional)"
+                        value={respostasExclNeg[sol.id] || ''}
+                        onChange={(e) =>
+                          setRespostasExclNeg((prev) => ({ ...prev, [sol.id]: e.target.value }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={processandoId === sol.id}
+                        onClick={() => rejeitarExclusaoNegocio(sol)}
                       >
                         Confirmar rejeição
                       </button>

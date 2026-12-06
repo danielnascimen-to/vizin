@@ -113,10 +113,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/suporte").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers("/api/auth/me", "/api/auth/me/**").authenticated()
 
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/meus").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/meus", "/api/empreendedores/meus/**").hasAnyRole("USER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/empreendedores/*/mensagens").hasAnyRole("USER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/mensagens-moderacao/**").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/api/notificacoes/**").hasAnyRole("USER", "ADMIN")

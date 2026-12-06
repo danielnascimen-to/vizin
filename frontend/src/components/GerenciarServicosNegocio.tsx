@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type { Servico, ServicoPayload } from '../types/api';
+import { normalizeUrlWithHttps } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -163,7 +164,7 @@ export function GerenciarServicosNegocio({
         preco: Number(precoNormalizado.toFixed(2)),
         descricao: form.descricao.trim(),
         empreendedorId,
-        imagemUrl: form.imagemUrl.trim() || null
+        imagemUrl: normalizeUrlWithHttps(form.imagemUrl)
       };
 
       if (editandoId) {
@@ -358,9 +359,9 @@ export function GerenciarServicosNegocio({
           </div>
 
           <label className="image-url-label">
-            Ou cole o link direto da foto (https://...)
+            Ou cole o link da foto (opcional)
             <input
-              type="url"
+              type="text"
               value={isUploadedDataUrl ? '' : form.imagemUrl}
               onChange={(e) => setForm({ ...form, imagemUrl: e.target.value })}
               placeholder={

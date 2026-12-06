@@ -15,7 +15,7 @@ type RoleTabValue = Role | '' | 'ELEGIVEIS_ADMIN';
 const ROLE_TABS: Array<{ value: RoleTabValue; label: string }> = [
   { value: '', label: 'Todos' },
   { value: 'ROLE_ADMIN', label: 'Administradores' },
-  { value: 'ELEGIVEIS_ADMIN', label: 'Elegíveis p/ Admin (@vizin.org)' },
+  { value: 'ELEGIVEIS_ADMIN', label: 'Elegíveis p/ Admin' },
   { value: 'ROLE_USER', label: 'Usuários comuns' }
 ];
 
@@ -200,7 +200,7 @@ export function PainelUsuariosAdmin({
   function solicitarAlterarRole(alvo: UsuarioAdmin) {
     const promover = alvo.role !== 'ROLE_ADMIN';
     if (promover && !ehDominioAdmin(alvo.email)) {
-      setErro('Apenas usuários com e-mail @vizin.org podem ser promovidos a Administrador.');
+      setErro('Esta conta não está elegível para promoção a Administrador.');
       return;
     }
 
@@ -298,8 +298,7 @@ export function PainelUsuariosAdmin({
         <div>
           <h1>Equipe e Usuários</h1>
           <p>
-            Somente contas com e-mail <strong>@vizin.org</strong> podem ser promovidas a
-            Administrador. Acompanhe também pedidos de alteração de e-mail dos usuários.
+            Gerencie permissões da equipe administrativa e acompanhe os pedidos de alteração de e-mail dos usuários.
           </p>
         </div>
       </div>
@@ -542,6 +541,8 @@ export function PainelUsuariosAdmin({
                       <div className="moderation-actions">
                         {ehProprioUsuario ? (
                           <span className="self-tag">Sua conta atual</span>
+                        ) : u.adminPrincipal ? (
+                          <span className="self-tag">Admin principal</span>
                         ) : ehAdmin ? (
                           <button
                             type="button"
@@ -560,11 +561,7 @@ export function PainelUsuariosAdmin({
                           >
                             Promover a Admin
                           </button>
-                        ) : (
-                          <span className="self-tag" title="Somente e-mails @vizin.org podem ser promovidos a Admin">
-                            Somente @vizin.org
-                          </span>
-                        )}
+                        ) : null}
                       </div>
                     </article>
                   );

@@ -14,6 +14,7 @@ import type {
   NotificacaoItem,
   PaginaResponse,
   Servico,
+  SolicitacaoExclusaoNegocio,
   StatusModeracao,
   TipoAtendimento,
   TipoAvaliacao
@@ -21,6 +22,7 @@ import type {
 import {
   buildInstagramLink,
   formatTipoAtendimento,
+  normalizeUrlWithHttps,
   sanitizeExternalUrl,
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
@@ -30,6 +32,7 @@ import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { ChatModeracao } from './ChatModeracao';
+import { ConfirmModal } from './ConfirmModal';
 import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
 import { Pagination } from './Pagination';
 
@@ -127,6 +130,11 @@ export function MeusNegocios({
   const [meusServicos, setMeusServicos] = useState<Servico[]>([]);
   const [loadingAvaliacoes, setLoadingAvaliacoes] = useState(false);
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<AvaliacaoAlvoPainel | null>(null);
+  const [exclusoesNegocio, setExclusoesNegocio] = useState<SolicitacaoExclusaoNegocio[]>([]);
+  const [solicitandoExclusaoEmpId, setSolicitandoExclusaoEmpId] = useState<number | null>(null);
+  const [motivoExclusaoNegocio, setMotivoExclusaoNegocio] = useState('');
+  const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<Empreendedor | null>(null);
+  const [enviandoExclusaoEmp, setEnviandoExclusaoEmp] = useState(false);
 
   const formPanelRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -135,8 +143,12 @@ export function MeusNegocios({
     setLoading(true);
     setErro('');
     try {
-      const res = await api.listarMeusEmpreendedores({ page: paginaAtual, size: 12 });
+      const [res, excl] = await Promise.all([
+        api.listarMeusEmpreendedores({ page: paginaAtual, size: 12 }),
+        api.listarMinhasExclusoesNegocio().catch(() => [] as SolicitacaoExclusaoNegocio[])
+      ]);
       setDados(res);
+      setExclusoesNegocio(Array.isArray(excl) ? excl : []);
     } catch (err) {
       setErro(getErrorMessage(err));
     } finally {
@@ -306,8 +318,8 @@ export function MeusNegocios({
       const payload: EmpreendedorPayload = {
         ...form,
         instagram: form.instagram.trim() || null,
-        sitePortfolio: form.sitePortfolio.trim() || null,
-        imagemUrl: form.imagemUrl.trim() || null
+        sitePortfolio: normalizeUrlWithHttps(form.sitePortfolio),
+        imagemUrl: normalizeUrlWithHttps(form.imagemUrl)
       };
 
       if (editando) {
@@ -339,7 +351,35 @@ export function MeusNegocios({
     }
   }
 
-  const previewUrl = sanitizeImageUrl(form.imagemUrl);
+  async function confirmarSolicitacaoExclusaoNegocio() {
+    if (!confirmExclusaoEmp) return;
+    const motivo = motivoExclusaoNegocio.trim();
+    if (!motivo) {
+      setErro('Informe o motivo da exclusão do negócio.');
+      setConfirmExclusaoEmp(null);
+      return;
+    }
+    setEnviandoExclusaoEmp(true);
+    setErro('');
+    setSucesso('');
+    try {
+      await api.solicitarExclusaoNegocio(confirmExclusaoEmp.id, motivo);
+      setSolicitandoExclusaoEmpId(null);
+      setMotivoExclusaoNegocio('');
+      setConfirmExclusaoEmp(null);
+      setSucesso(
+        `Solicitação de exclusão de "${confirmExclusaoEmp.nomeNegocio}" enviada para aprovação da moderação.`
+      );
+      await carregar(page);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+      setConfirmExclusaoEmp(null);
+    } finally {
+      setEnviandoExclusaoEmp(false);
+    }
+  }
+
+  const previewUrl = sanitizeImageUrl(normalizeUrlWithHttps(form.imagemUrl));
   const isUploadedDataUrl = form.imagemUrl.startsWith('data:image/');
   const negociosAprovados = dados.content.filter((e) => e.status === 'APROVADO');
   const totalAvaliacoesRecebidas =
@@ -460,9 +500,9 @@ export function MeusNegocios({
               </div>
 
               <label className="image-url-label">
-                Ou cole o link direto de uma imagem (https://...)
+                Ou cole o link de uma imagem (opcional)
                 <input
-                  type="url"
+                  type="text"
                   value={isUploadedDataUrl ? '' : form.imagemUrl}
                   onChange={(e) => setForm({ ...form, imagemUrl: e.target.value })}
                   placeholder={
@@ -570,10 +610,10 @@ export function MeusNegocios({
             <label>
               Site ou Portfólio (opcional)
               <input
-                type="url"
+                type="text"
                 value={form.sitePortfolio}
                 onChange={(e) => setForm({ ...form, sitePortfolio: e.target.value })}
-                placeholder="https://seunegocio.com.br"
+                placeholder="seunegocio.com.br"
               />
             </label>
 
@@ -733,7 +773,53 @@ export function MeusNegocios({
                           {chatAbertoId === emp.id ? 'Fechar mensagens' : 'Mensagens com admin'}
                           {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
                         </button>
+                        {exclusoesNegocio.some(
+                          (s) => s.empreendedorId === emp.id && s.status === 'PENDENTE'
+                        ) ? (
+                          <span className="badge badge-pending">Exclusão em análise</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-link-danger"
+                            onClick={() => {
+                              setSolicitandoExclusaoEmpId(
+                                solicitandoExclusaoEmpId === emp.id ? null : emp.id
+                              );
+                              setMotivoExclusaoNegocio('');
+                              setErro('');
+                            }}
+                          >
+                            {solicitandoExclusaoEmpId === emp.id ? 'Cancelar' : 'Solicitar exclusão'}
+                          </button>
+                        )}
                       </div>
+                      {solicitandoExclusaoEmpId === emp.id && (
+                        <div className="review-request-box">
+                          <textarea
+                            rows={2}
+                            maxLength={400}
+                            placeholder="Explique ao administrador por que deseja excluir este negócio..."
+                            value={motivoExclusaoNegocio}
+                            onChange={(e) => setMotivoExclusaoNegocio(e.target.value)}
+                          />
+                          <div className="review-form-actions">
+                            <span className="small-meta">{motivoExclusaoNegocio.length}/400</span>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => {
+                                if (!motivoExclusaoNegocio.trim()) {
+                                  setErro('Informe o motivo antes de enviar a solicitação de exclusão.');
+                                  return;
+                                }
+                                setConfirmExclusaoEmp(emp);
+                              }}
+                            >
+                              Enviar para aprovação do Admin
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {servicosAbertoId === emp.id && emp.status === 'APROVADO' && (
                         <GerenciarServicosNegocio
                           empreendedorId={emp.id}
@@ -878,6 +964,22 @@ export function MeusNegocios({
         alvo={avaliacaoAlvo}
         onClose={fecharAvaliacoes}
         onResumoAtualizado={handleResumoAtualizado}
+      />
+      <ConfirmModal
+        open={Boolean(confirmExclusaoEmp)}
+        title="Confirmar solicitação de exclusão"
+        message={
+          confirmExclusaoEmp
+            ? `Enviar pedido para excluir o negócio "${confirmExclusaoEmp.nomeNegocio}"?`
+            : ''
+        }
+        detail="A exclusão definitiva só acontece após aprovação da moderação (seus serviços vinculados também serão removidos)."
+        danger
+        loading={enviandoExclusaoEmp}
+        confirmLabel="Sim"
+        cancelLabel="Não"
+        onConfirm={confirmarSolicitacaoExclusaoNegocio}
+        onCancel={() => setConfirmExclusaoEmp(null)}
       />
     </section>
   );

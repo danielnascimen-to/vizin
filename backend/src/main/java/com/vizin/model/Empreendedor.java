@@ -37,7 +37,7 @@ public class Empreendedor {
     @Column(nullable = false, length = 20)
     private String telefone;
 
-    @Column(nullable = false, unique = true, length = 120)
+    @Column(nullable = false, length = 120)
     private String email;
 
     @Column(nullable = false, length = 120)
