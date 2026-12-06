@@ -1,0 +1,60 @@
+name: CI — Vizin Fullstack
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-tests:
+    name: Back-end (JUnit 5 + Testcontainers MySQL 8)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Executar testes unitários e integração (Flyway V1–V17 + MockMvc)
+        working-directory: backend
+        run: mvn -B test
+
+  frontend-quality-e2e:
+    name: Front-end (Typecheck, Lint, Vitest & Playwright E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        working-directory: frontend
+        run: npm ci
+
+      - name: Typecheck, Lint, Vitest e Build
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run test:run
+          npm run build
+
+      - name: Instalar navegador Chromium (Playwright)
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Executar testes E2E (Playwright)
+        working-directory: frontend
+        run: npm run test:e2e

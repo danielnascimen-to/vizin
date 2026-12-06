@@ -1,0 +1,246 @@
+package com.vizin;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers(disabledWithoutDocker = true)
+class VizinApiIntegrationTest {
+
+    @Container
+    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0")
+            .withDatabaseName("vizin_test")
+            .withUsername("vizin_test")
+            .withPassword("vizin_test_pass");
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () ->
+                mysql.getJdbcUrl() + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+        registry.add("spring.datasource.username", mysql::getUsername);
+        registry.add("spring.datasource.password", mysql::getPassword);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("app.jwt.secret", () -> "chave-integracao-vizin-testcontainers-min-32-chars");
+        registry.add("app.jwt.expiration-ms", () -> "900000");
+        registry.add("app.jwt.refresh-expiration-ms", () -> "604800000");
+        registry.add("app.admin.nome", () -> "Master Integracao");
+        registry.add("app.admin.email", () -> "master@vizin.org");
+        registry.add("app.admin.password", () -> "MasterForte@123");
+        registry.add("app.rate-limit.auth-per-minute", () -> "1000");
+        registry.add("app.rate-limit.api-per-minute", () -> "1000");
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void deveResponderHealthEPublicosEBloquearRotasPrivadas() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/empreendedores"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+
+        mockMvc.perform(get("/api/cursos"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deveRotacionarRefreshTokenERevogarSessaoAoDetectarReuso() throws Exception {
+        JsonNode reg = registrarUsuario("Ana Teste", "ana.refresh@exemplo.com", "SenhaForte@123");
+        String accessInicial = reg.get("accessToken").asText();
+        String refreshInicial = reg.get("refreshToken").asText();
+
+        assertThat(accessInicial).isNotBlank();
+        assertThat(refreshInicial).isNotBlank();
+
+        // Rota autenticada funciona com access token
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + accessInicial))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("ana.refresh@exemplo.com"));
+
+        // Rotação válida emite novo par
+        MvcResult refreshRes = mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshInicial))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode rotacionado = objectMapper.readTree(refreshRes.getResponse().getContentAsString());
+        String novoAccess = rotacionado.get("accessToken").asText();
+        String novoRefresh = rotacionado.get("refreshToken").asText();
+        assertThat(novoRefresh).isNotEqualTo(refreshInicial);
+
+        // Reuso do refresh antigo dispara revogação geral (incrementa token_version)
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshInicial))))
+                .andExpect(status().isUnauthorized());
+
+        // Access token rotacionado cai imediatamente
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + novoAccess))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deveAplicarGovernancaMasterERevogacaoImediataAoPromoverAdmin() throws Exception {
+        // 1. Login do Admin Master criado no boot
+        JsonNode masterLogin = logar("master@vizin.org", "MasterForte@123");
+        String masterToken = masterLogin.get("accessToken").asText();
+        assertThat(masterLogin.get("usuario").get("adminPrincipal").asBoolean()).isTrue();
+
+        // 2. Cadastro de conta elegível @vizin.org
+        JsonNode modReg = registrarUsuario("Moderador Local", "mod.it@vizin.org", "SenhaForte@123");
+        long modId = modReg.get("usuario").get("id").asLong();
+        String modTokenAntigo = modReg.get("accessToken").asText();
+
+        // 3. Master promove para ROLE_ADMIN -> token antigo do moderador deve ser revogado na hora
+        mockMvc.perform(patch("/api/admin/usuarios/" + modId + "/role")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + modTokenAntigo))
+                .andExpect(status().isUnauthorized());
+
+        // 4. Novo login do Admin comum: não pode criar curso direto, mas pode solicitar ao Master
+        String modTokenNovo = logar("mod.it@vizin.org", "SenhaForte@123").get("accessToken").asText();
+
+        Map<String, Object> cursoPayload = Map.of(
+                "titulo", "Gestão de Bairro na Prática",
+                "descricao", "Curso prático para microempreendedores de Niterói.",
+                "instrutor", "Equipe Vizin",
+                "cargaHoraria", 6,
+                "categoria", "Gestão",
+                "linkAcesso", "sebrae.com.br/vizin-gestao"
+        );
+
+        mockMvc.perform(post("/api/cursos")
+                        .header("Authorization", "Bearer " + modTokenNovo)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cursoPayload)))
+                .andExpect(status().isForbidden());
+
+        MvcResult solRes = mockMvc.perform(post("/api/admin/solicitacoes-master/cursos")
+                        .header("Authorization", "Bearer " + modTokenNovo)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cursoPayload)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDENTE"))
+                .andReturn();
+
+        long solId = objectMapper.readTree(solRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // 5. Master aprova a solicitação -> curso é criado com https:// automático
+        mockMvc.perform(patch("/api/admin/solicitacoes-master/" + solId)
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "APROVADA"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APROVADA"));
+
+        mockMvc.perform(get("/api/cursos")
+                        .param("busca", "Gestão de Bairro na Prática")
+                        .header("Authorization", "Bearer " + modTokenNovo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].linkAcesso").value("https://sebrae.com.br/vizin-gestao"));
+    }
+
+    @Test
+    void devePermitirMesmoEmailEmMultiplosNegociosDoMesmoUsuarioEAdicionarHttps() throws Exception {
+        String token = registrarUsuario("Carlos Multi", "carlos.multi@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+
+        Map<String, Object> negocio1 = Map.of(
+                "nome", "Carlos Multi",
+                "nomeNegocio", "Café Icaraí",
+                "ramoAtuacao", "Gastronomia",
+                "telefone", "(21) 99999-1111",
+                "email", "contato@carlosmulti.com",
+                "localizacao", "Icaraí - Niterói/RJ",
+                "tipoAtendimento", "PRESENCIAL",
+                "sitePortfolio", "cafeicarai.com.br"
+        );
+
+        Map<String, Object> negocio2 = Map.of(
+                "nome", "Carlos Multi",
+                "nomeNegocio", "Doceria Fonseca",
+                "ramoAtuacao", "Gastronomia",
+                "telefone", "(21) 99999-1111",
+                "email", "contato@carlosmulti.com",
+                "localizacao", "Fonseca - Niterói/RJ",
+                "tipoAtendimento", "HIBRIDO",
+                "sitePortfolio", "doceriafonseca.com.br"
+        );
+
+        mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(negocio1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sitePortfolio").value("https://cafeicarai.com.br"));
+
+        mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(negocio2)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sitePortfolio").value("https://doceriafonseca.com.br"));
+    }
+
+    private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "nome", nome,
+                                "email", email,
+                                "senha", senha,
+                                "dataNascimento", "1995-05-10"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString());
+    }
+
+    private JsonNode logar(String email, String senha) throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "senha", senha
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString());
+    }
+}

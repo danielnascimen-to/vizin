@@ -12,3 +12,7 @@ target/
 
 .env*
 mock_imagens.sql
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/
