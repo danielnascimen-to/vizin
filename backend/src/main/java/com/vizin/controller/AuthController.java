@@ -2,6 +2,8 @@ package com.vizin.controller;
 
 import com.vizin.dto.AuthResponse;
 import com.vizin.dto.LoginRequest;
+import com.vizin.dto.LogoutRequest;
+import com.vizin.dto.RefreshTokenRequest;
 import com.vizin.dto.RegisterRequest;
 import com.vizin.dto.UsuarioResponse;
 import com.vizin.service.AuthService;
@@ -32,6 +34,17 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refresh(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) LogoutRequest request) {
+        authService.logout(request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")

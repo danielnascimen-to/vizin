@@ -9,6 +9,7 @@ import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Role;
 import com.vizin.model.Usuario;
+import com.vizin.repository.RefreshTokenRepository;
 import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
@@ -31,6 +32,7 @@ public class UsuarioAdminService {
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
 
     private final UsuarioRepository usuarioRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final ContextoAutenticacao contextoAutenticacao;
 
     @PersistenceContext
@@ -41,9 +43,11 @@ public class UsuarioAdminService {
 
     public UsuarioAdminService(
             UsuarioRepository usuarioRepository,
+            RefreshTokenRepository refreshTokenRepository,
             ContextoAutenticacao contextoAutenticacao
     ) {
         this.usuarioRepository = usuarioRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.contextoAutenticacao = contextoAutenticacao;
     }
 
@@ -99,7 +103,9 @@ public class UsuarioAdminService {
         }
 
         usuario.setRole(request.role());
+        usuario.incrementarTokenVersion();
         Usuario salvo = usuarioRepository.save(usuario);
+        refreshTokenRepository.revogarTodosPorUsuarioId(salvo.getId());
         return UsuarioAdminResponse.fromEntity(salvo, isAdminPrincipal(salvo));
     }
 
@@ -167,6 +173,9 @@ public class UsuarioAdminService {
                 .setParameter("uid", id)
                 .executeUpdate();
         entityManager.createNativeQuery("DELETE FROM notificacoes WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM refresh_tokens WHERE usuario_id = :uid")
                 .setParameter("uid", id)
                 .executeUpdate();
         entityManager.createNativeQuery("DELETE FROM usuarios WHERE id = :uid")

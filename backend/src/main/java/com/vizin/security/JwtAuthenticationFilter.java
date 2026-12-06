@@ -40,18 +40,33 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7).trim();
             if (!token.isEmpty() && SecurityContextHolder.getContext().getAuthentication() == null) {
-                tokenJwtService.extrairEmailSeValido(token).ifPresent(email -> {
+                tokenJwtService.extrairClaimsSeValido(token).ifPresent(claims -> {
                     try {
-                        UserDetails userDetails = usuarioDetailsService.loadUserByUsername(email);
-                        if (userDetails.isEnabled()) {
-                            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                                    userDetails,
-                                    null,
-                                    userDetails.getAuthorities()
-                            );
-                            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                            SecurityContextHolder.getContext().setAuthentication(auth);
+                        UserDetails userDetails = usuarioDetailsService.loadUserByUsername(claims.email());
+                        if (!userDetails.isEnabled()) {
+                            SecurityContextHolder.clearContext();
+                            return;
                         }
+
+                        if (userDetails instanceof UsuarioPrincipal principal) {
+                            boolean versaoValida = claims.tokenVersion() != null
+                                    && claims.tokenVersion().equals(principal.getTokenVersion());
+                            boolean roleValida = claims.role() == null
+                                    || claims.role().equals(principal.getRole().name());
+
+                            if (!versaoValida || !roleValida) {
+                                SecurityContextHolder.clearContext();
+                                return;
+                            }
+                        }
+
+                        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                        );
+                        auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(auth);
                     } catch (UsernameNotFoundException ignored) {
                         SecurityContextHolder.clearContext();
                     }

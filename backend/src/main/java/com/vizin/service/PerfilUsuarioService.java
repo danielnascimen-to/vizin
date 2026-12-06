@@ -11,6 +11,7 @@ import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.SolicitacaoAlteracaoEmail;
 import com.vizin.model.Usuario;
 import com.vizin.repository.SolicitacaoAlteracaoEmailRepository;
+import com.vizin.repository.RefreshTokenRepository;
 import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
@@ -32,6 +33,7 @@ public class PerfilUsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final SolicitacaoAlteracaoEmailRepository solicitacaoRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
@@ -39,12 +41,14 @@ public class PerfilUsuarioService {
     public PerfilUsuarioService(
             UsuarioRepository usuarioRepository,
             SolicitacaoAlteracaoEmailRepository solicitacaoRepository,
+            RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             ContextoAutenticacao contextoAutenticacao,
             NotificacaoService notificacaoService
     ) {
         this.usuarioRepository = usuarioRepository;
         this.solicitacaoRepository = solicitacaoRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
@@ -82,6 +86,7 @@ public class PerfilUsuarioService {
                 throw new IllegalArgumentException("A nova senha deve ter pelo menos 6 caracteres.");
             }
             usuario.setSenhaHash(passwordEncoder.encode(novaSenha));
+            refreshTokenRepository.revogarTodosPorUsuarioId(usuario.getId());
         }
 
         Usuario salvo = usuarioRepository.save(usuario);
@@ -182,7 +187,9 @@ public class PerfilUsuarioService {
                     .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário da solicitação não encontrado."));
 
             usuario.setEmail(sol.getNovoEmail());
+            usuario.incrementarTokenVersion();
             usuarioRepository.save(usuario);
+            refreshTokenRepository.revogarTodosPorUsuarioId(usuario.getId());
         }
 
         sol.setStatus(decisao);

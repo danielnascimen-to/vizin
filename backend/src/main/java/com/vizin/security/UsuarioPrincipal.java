@@ -17,6 +17,7 @@ public class UsuarioPrincipal implements UserDetails {
     private final String senhaHash;
     private final Role role;
     private final boolean ativo;
+    private final int tokenVersion;
 
     public UsuarioPrincipal(Usuario usuario) {
         this.id = usuario.getId();
@@ -25,27 +26,15 @@ public class UsuarioPrincipal implements UserDetails {
         this.senhaHash = usuario.getSenhaHash();
         this.role = usuario.getRole();
         this.ativo = usuario.isAtivo();
+        this.tokenVersion = Math.max(1, usuario.getTokenVersion());
     }
 
-    public Long getId() {
-        return id;
-    }
-
-    public String getNome() {
-        return nome;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public Role getRole() {
-        return role;
-    }
-
-    public boolean isAdmin() {
-        return role == Role.ROLE_ADMIN;
-    }
+    public Long getId() { return id; }
+    public String getNome() { return nome; }
+    public String getEmail() { return email; }
+    public Role getRole() { return role; }
+    public int getTokenVersion() { return tokenVersion; }
+    public boolean isAdmin() { return role == Role.ROLE_ADMIN; }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -53,17 +42,11 @@ public class UsuarioPrincipal implements UserDetails {
     }
 
     @Override
-    public String getPassword() {
-        return senhaHash;
-    }
+    public String getPassword() { return senhaHash; }
 
     @Override
-    public String getUsername() {
-        return email;
-    }
+    public String getUsername() { return email; }
 
     @Override
-    public boolean isEnabled() {
-        return ativo;
-    }
+    public boolean isEnabled() { return ativo; }
 }

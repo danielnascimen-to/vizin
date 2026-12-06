@@ -2,6 +2,8 @@ package com.vizin.service;
 
 import com.vizin.dto.AuthResponse;
 import com.vizin.dto.LoginRequest;
+import com.vizin.dto.LogoutRequest;
+import com.vizin.dto.RefreshTokenRequest;
 import com.vizin.dto.RegisterRequest;
 import com.vizin.dto.UsuarioResponse;
 import com.vizin.exception.ConflitoException;
@@ -31,6 +33,7 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenJwtService tokenJwtService;
+    private final RefreshTokenService refreshTokenService;
     private final ContextoAutenticacao contextoAutenticacao;
 
     @Value("${app.admin.email:}")
@@ -40,11 +43,13 @@ public class AuthService {
             UsuarioRepository usuarioRepository,
             PasswordEncoder passwordEncoder,
             TokenJwtService tokenJwtService,
+            RefreshTokenService refreshTokenService,
             ContextoAutenticacao contextoAutenticacao
     ) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenJwtService = tokenJwtService;
+        this.refreshTokenService = refreshTokenService;
         this.contextoAutenticacao = contextoAutenticacao;
     }
 
@@ -64,19 +69,13 @@ public class AuthService {
         usuario.setDataNascimento(request.dataNascimento());
         usuario.setRole(Role.ROLE_USER);
         usuario.setAtivo(true);
+        usuario.setTokenVersion(1);
 
         Usuario salvo = usuarioRepository.save(usuario);
-        UsuarioPrincipal principal = new UsuarioPrincipal(salvo);
-        String token = tokenJwtService.gerarToken(principal);
-
-        return AuthResponse.bearer(
-                token,
-                tokenJwtService.getExpirationMs(),
-                UsuarioResponse.fromEntity(salvo, isAdminPrincipal(salvo))
-        );
+        return gerarRespostaAutenticada(salvo, refreshTokenService.emitir(salvo));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase();
 
@@ -85,14 +84,20 @@ public class AuthService {
                 .filter(u -> passwordEncoder.matches(request.senha(), u.getSenhaHash()))
                 .orElseThrow(() -> new CredenciaisInvalidasException("E-mail ou senha inválidos."));
 
-        UsuarioPrincipal principal = new UsuarioPrincipal(usuario);
-        String token = tokenJwtService.gerarToken(principal);
+        return gerarRespostaAutenticada(usuario, refreshTokenService.emitir(usuario));
+    }
 
-        return AuthResponse.bearer(
-                token,
-                tokenJwtService.getExpirationMs(),
-                UsuarioResponse.fromEntity(usuario, isAdminPrincipal(usuario))
-        );
+    @Transactional(noRollbackFor = CredenciaisInvalidasException.class)
+    public AuthResponse refresh(RefreshTokenRequest request) {
+        RefreshTokenService.RotacaoResultado rotacao = refreshTokenService.rotacionar(request.refreshToken());
+        return gerarRespostaAutenticada(rotacao.usuario(), rotacao.novoRefreshToken());
+    }
+
+    @Transactional
+    public void logout(LogoutRequest request) {
+        if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
+            refreshTokenService.revogarToken(request.refreshToken());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +109,19 @@ public class AuthService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
 
         return UsuarioResponse.fromEntity(usuario, isAdminPrincipal(usuario));
+    }
+
+    private AuthResponse gerarRespostaAutenticada(Usuario usuario, String refreshToken) {
+        UsuarioPrincipal principal = new UsuarioPrincipal(usuario);
+        String accessToken = tokenJwtService.gerarToken(principal);
+
+        return AuthResponse.bearer(
+                accessToken,
+                tokenJwtService.getExpirationMs(),
+                refreshToken,
+                refreshTokenService.getRefreshExpirationMs(),
+                UsuarioResponse.fromEntity(usuario, isAdminPrincipal(usuario))
+        );
     }
 
     private boolean isAdminPrincipal(Usuario u) {

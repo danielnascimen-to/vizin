@@ -175,6 +175,8 @@ export interface SuporteMensagem {
 
 export interface AuthResponse {
   accessToken: string;
+  refreshToken?: string | null;
+  refreshExpiresInSeconds?: number;
 }
 
 export interface MuralState {

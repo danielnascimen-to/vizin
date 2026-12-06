@@ -30,6 +30,8 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/$/, '');
 const TOKEN_KEY = 'vizin_token';
+const REFRESH_TOKEN_KEY = 'vizin_refresh_token';
+export const SESSION_REVOKED_EVENT = 'vizin:session-revoked';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -64,6 +66,72 @@ export function setToken(token: string | null): void {
   }
 }
 
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+export function setRefreshToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(REFRESH_TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  }
+}
+
+export function clearSessionTokens(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tentarRenovarSessao(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    return false;
+  }
+
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ refreshToken })
+      });
+
+      if (!response.ok) {
+        clearSessionTokens();
+        return false;
+      }
+
+      const data = (await response.json()) as AuthResponse;
+      if (!data?.accessToken) {
+        clearSessionTokens();
+        return false;
+      }
+
+      setToken(data.accessToken);
+      if (data.refreshToken) {
+        setRefreshToken(data.refreshToken);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
 function buildQuery(params: QueryParams = {}): string {
   const qs = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -79,11 +147,12 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean;
+  _retry?: boolean;
 }
 
 async function request<T>(
   path: string,
-  { method = 'GET', body, auth = false }: RequestOptions = {}
+  { method = 'GET', body, auth = false, _retry = false }: RequestOptions = {}
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) {
@@ -121,6 +190,24 @@ async function request<T>(
     }
   }
 
+  if (
+    response.status === 401 &&
+    auth &&
+    !_retry &&
+    !path.startsWith('/api/auth/login') &&
+    !path.startsWith('/api/auth/register') &&
+    !path.startsWith('/api/auth/refresh')
+  ) {
+    const renovado = await tentarRenovarSessao();
+    if (renovado) {
+      return request<T>(path, { method, body, auth, _retry: true });
+    }
+    if (getToken() || getRefreshToken()) {
+      clearSessionTokens();
+    }
+    window.dispatchEvent(new CustomEvent(SESSION_REVOKED_EVENT));
+  }
+
   if (!response.ok) {
     const errorPayload = (typeof data === 'object' && data !== null ? data : {}) as {
       erro?: string;
@@ -148,6 +235,8 @@ export const api = {
     senha: string;
     dataNascimento: string;
   }) => request<AuthResponse>('/api/auth/register', { method: 'POST', body: payload }),
+  logout: (refreshToken: string | null) =>
+    request<void>('/api/auth/logout', { method: 'POST', body: { refreshToken } }),
   me: () => request<UsuarioMe>('/api/auth/me', { auth: true }),
   obterMeuPerfil: () => request<PerfilUsuario>('/api/auth/me/perfil', { auth: true }),
   atualizarMeuPerfil: (payload: AtualizarPerfilPayload) =>

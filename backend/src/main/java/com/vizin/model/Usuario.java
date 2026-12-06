@@ -40,6 +40,9 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 1;
+
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
 
@@ -53,6 +56,9 @@ public class Usuario {
         }
         if (this.role == null) {
             this.role = Role.ROLE_USER;
+        }
+        if (this.tokenVersion < 1) {
+            this.tokenVersion = 1;
         }
     }
 
@@ -110,6 +116,18 @@ public class Usuario {
 
     public void setAtivo(boolean ativo) {
         this.ativo = ativo;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = Math.max(1, tokenVersion);
+    }
+
+    public void incrementarTokenVersion() {
+        this.tokenVersion = Math.max(1, this.tokenVersion) + 1;
     }
 
     public LocalDateTime getCriadoEm() {

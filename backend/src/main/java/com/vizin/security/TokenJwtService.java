@@ -15,12 +15,15 @@ import java.util.Optional;
 @Service
 public class TokenJwtService {
 
+    public record JwtClaims(String email, Long usuarioId, Integer tokenVersion, String role) {
+    }
+
     private final SecretKey chaveAssinatura;
     private final long expirationMs;
 
     public TokenJwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms:7200000}") long expirationMs
+            @Value("${app.jwt.expiration-ms:900000}") long expirationMs
     ) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("JWT_SECRET deve ter no mínimo 32 caracteres.");
@@ -37,23 +40,43 @@ public class TokenJwtService {
                 .subject(principal.getEmail())
                 .claim("uid", principal.getId())
                 .claim("role", principal.getRole().name())
+                .claim("ver", principal.getTokenVersion())
                 .issuedAt(agora)
                 .expiration(expiracao)
                 .signWith(chaveAssinatura, Jwts.SIG.HS256)
                 .compact();
     }
 
-    public Optional<String> extrairEmailSeValido(String token) {
+    public Optional<JwtClaims> extrairClaimsSeValido(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(chaveAssinatura)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return Optional.ofNullable(claims.getSubject());
+
+            String email = claims.getSubject();
+            if (email == null || email.isBlank()) {
+                return Optional.empty();
+            }
+
+            Number uidNum = claims.get("uid", Number.class);
+            Number verNum = claims.get("ver", Number.class);
+            String role = claims.get("role", String.class);
+
+            return Optional.of(new JwtClaims(
+                    email,
+                    uidNum != null ? uidNum.longValue() : null,
+                    verNum != null ? verNum.intValue() : null,
+                    role
+            ));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }
+    }
+
+    public Optional<String> extrairEmailSeValido(String token) {
+        return extrairClaimsSeValido(token).map(JwtClaims::email);
     }
 
     public long getExpirationMs() {
