@@ -76,7 +76,7 @@ export function Navbar({
   function handleLogout() {
     setMenuOpen(false);
     logout();
-    if (activeTab === 'meus' || activeTab === 'moderacao' || activeTab === 'usuarios') {
+    if (activeTab === 'meus' || activeTab === 'perfil' || activeTab === 'moderacao' || activeTab === 'usuarios') {
       onChangeTab('mural');
     }
   }
@@ -214,13 +214,18 @@ export function Navbar({
             <div className="nav-auth-desktop">
               {isAuthenticated ? (
                 <>
-                  <div className="user-pill" title={user?.nome}>
+                  <button
+                    type="button"
+                    className={activeTab === 'perfil' ? 'user-pill user-pill-btn active' : 'user-pill user-pill-btn'}
+                    title={`${user?.nome || ''} — Clique para editar seu perfil`}
+                    onClick={() => handleNavigate('perfil')}
+                  >
                     <span className="user-avatar" aria-hidden="true">
                       {getInitials(user?.nome)}
                     </span>
                     <span className="user-name">{getShortName(user?.nome)}</span>
                     {isAdmin && <span className="badge badge-admin">ADMIN</span>}
-                  </div>
+                  </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-nav-logout"
@@ -320,16 +325,25 @@ export function Navbar({
             <span>Cursos</span>
           </button>
           {isAuthenticated && (
-            <button
-              type="button"
-              className={activeTab === 'meus' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-              onClick={() => handleNavigate('meus')}
-            >
-              <span>Meus Negócios</span>
-              {!isAdmin && unreadCount > 0 && (
-                <span className="notif-badge">{unreadCount}</span>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                className={activeTab === 'meus' ? 'mobile-nav-item active' : 'mobile-nav-item'}
+                onClick={() => handleNavigate('meus')}
+              >
+                <span>Meus Negócios</span>
+                {!isAdmin && unreadCount > 0 && (
+                  <span className="notif-badge">{unreadCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                className={activeTab === 'perfil' ? 'mobile-nav-item active' : 'mobile-nav-item'}
+                onClick={() => handleNavigate('perfil')}
+              >
+                <span>Meu Perfil</span>
+              </button>
+            </>
           )}
           {isAdmin && (
             <>

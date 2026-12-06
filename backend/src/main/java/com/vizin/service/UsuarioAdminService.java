@@ -74,6 +74,14 @@ public class UsuarioAdminService {
             }
         }
 
+        if ((request.role()) == Role.ROLE_ADMIN) {
+            String emailAlvo = usuario.getEmail() == null ? "" : usuario.getEmail().trim().toLowerCase();
+            if (!emailAlvo.endsWith("@vizin.org")) {
+                throw new com.vizin.exception.AcessoNegadoException(
+                        "Apenas usuários com e-mail @vizin.org podem ser promovidos a administrador."
+                );
+            }
+        }
         usuario.setRole(request.role());
         Usuario salvo = usuarioRepository.save(usuario);
         return UsuarioAdminResponse.fromEntity(salvo);

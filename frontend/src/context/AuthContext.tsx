@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, getToken, setToken } from '../services/api';
 import type { UsuarioMe } from '../types/api';
 import { AuthContext, type RegisterPayload } from './useAuth';
@@ -41,6 +41,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }
 
+  const refreshUser = useCallback(async (): Promise<UsuarioMe | null> => {
+    if (!getToken()) return null;
+    try {
+      const me: UsuarioMe = await api.me();
+      setUser(me);
+      return me;
+    } catch {
+      return null;
+    }
+  }, []);
+
   function logout(): void {
     setToken(null);
     setUser(null);
@@ -55,7 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: isAdminRole(user),
         login,
         register,
-        logout
+        logout,
+        refreshUser
       }}
     >
       {children}

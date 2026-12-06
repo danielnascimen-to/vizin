@@ -11,6 +11,7 @@ import {
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
+import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
@@ -29,15 +30,7 @@ const RAMOS_SUGERIDOS = [
   'Serviços Gerais'
 ];
 
-const LOCALIZACOES_SUGERIDAS = [
-  'Niterói',
-  'Icaraí - Niterói/RJ',
-  'Fonseca - Niterói/RJ',
-  'Barreto - Niterói/RJ',
-  'Centro - Niterói/RJ',
-  'Santa Rosa - Niterói/RJ',
-  'São Gonçalo/RJ'
-];
+const LOCALIZACOES_SUGERIDAS = LOCALIZACOES_NITEROI_REGIAO;
 
 interface MuralEmpreendedoresProps {
   estado: MuralState;

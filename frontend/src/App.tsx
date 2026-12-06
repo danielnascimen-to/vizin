@@ -10,7 +10,8 @@ import { CatalogoServicos } from './components/CatalogoServicos';
 import { CatalogoCursos } from './components/CatalogoCursos';
 import { MeusNegocios } from './components/MeusNegocios';
 import { PainelModeracao, type ModeracaoNavInicial } from './components/PainelModeracao';
-import { PainelUsuariosAdmin } from './components/PainelUsuariosAdmin';
+import { MeuPerfil } from './components/MeuPerfil';
+import { PainelUsuariosAdmin, type UsuariosAdminSecao } from './components/PainelUsuariosAdmin';
 import { AuthModal } from './components/AuthModal';
 import { SuporteWidget } from './components/SuporteWidget';
 import type { EmpreendedorFiltro, MuralState, NotificacaoItem, TipoAvaliacao } from './types/api';
@@ -37,6 +38,7 @@ function AppContent() {
   const [origemMural, setOrigemMural] = useState(false);
   const [chatAbrirId, setChatAbrirId] = useState<number | null>(null);
   const [moderacaoNav, setModeracaoNav] = useState<ModeracaoNavInicial | null>(null);
+  const [usuariosSecaoInicial, setUsuariosSecaoInicial] = useState<UsuariosAdminSecao | null>(null);
   const [avaliacaoAbrir, setAvaliacaoAbrir] = useState<{
     tipo: TipoAvaliacao;
     alvoId: number;
@@ -111,9 +113,11 @@ function AppContent() {
     const acao = notif?.acao;
     if (!acao) return;
 
-    if (acao.tab === 'moderacao') {
+    if (acao.tab === 'usuarios') {
+      setUsuariosSecaoInicial(acao.secao === 'emails' ? 'emails' : 'usuarios');
+    } else if (acao.tab === 'moderacao') {
       setModeracaoNav({
-        secao: acao.secao || 'empreendedores',
+        secao: acao.secao && acao.secao !== 'emails' ? acao.secao : 'empreendedores',
         statusFiltro: acao.abrirChat ? '' : acao.statusFiltro,
         chatEmpreendedorId: acao.abrirChat ? acao.empreendedorId ?? null : null
       });
@@ -139,12 +143,16 @@ function AppContent() {
     setModeracaoNav(null);
   }, []);
 
+  const consumeUsuariosSecao = useCallback(() => {
+    setUsuariosSecaoInicial(null);
+  }, []);
+
   const consumeAvaliacaoAbrir = useCallback(() => {
     setAvaliacaoAbrir(null);
   }, []);
 
   const precisaLogin =
-    ((activeTab === 'meus' || activeTab === 'cursos') && !isAuthenticated) ||
+    ((activeTab === 'meus' || activeTab === 'cursos' || activeTab === 'perfil') && !isAuthenticated) ||
     ((activeTab === 'moderacao' || activeTab === 'usuarios') && !isAdmin);
 
   return (
@@ -241,7 +249,13 @@ function AppContent() {
                 onConsumeNavInicial={consumeModeracaoNav}
               />
             )}
-            {activeTab === 'usuarios' && isAdmin && <PainelUsuariosAdmin />}
+            {activeTab === 'perfil' && isAuthenticated && <MeuPerfil />}
+            {activeTab === 'usuarios' && isAdmin && (
+              <PainelUsuariosAdmin
+                secaoInicial={usuariosSecaoInicial}
+                onConsumeSecaoInicial={consumeUsuariosSecao}
+              />
+            )}
           </>
         )}
       </main>

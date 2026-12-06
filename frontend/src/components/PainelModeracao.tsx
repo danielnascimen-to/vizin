@@ -17,6 +17,7 @@ import {
 } from '../utils/contactHelpers';
 import { sanitizeImageUrl } from '../utils/imageHelpers';
 import { ChatModeracao } from './ChatModeracao';
+import { ConfirmModal } from './ConfirmModal';
 import { Pagination } from './Pagination';
 
 const STATUS_TABS: Array<{ value: StatusModeracao | ''; label: string }> = [
@@ -137,6 +138,8 @@ export function PainelModeracao({
   const [servicosPorEmp, setServicosPorEmp] = useState<Record<number, Servico[]>>({});
   const [carregandoServicosId, setCarregandoServicosId] = useState<number | null>(null);
   const [processandoId, setProcessandoId] = useState<number | null>(null);
+  const [confirmAcao, setConfirmAcao] = useState<{ title: string; message: string; detail?: string; danger?: boolean; run: () => Promise<void> } | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
 
   // Denúncias
   const [statusDenuncia, setStatusDenuncia] = useState<string>('ABERTA');
@@ -348,30 +351,35 @@ export function PainelModeracao({
     }
   }
 
-  async function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number | null) {
-    if (!window.confirm(`Excluir definitivamente o produto/serviço "${titulo}"?`)) {
-      return;
-    }
-    setProcessandoId(servicoId);
-    setErro('');
-    setFeedback('');
-    try {
-      await api.deletarServico(servicoId);
-      setFeedback(
-        `Serviço "${titulo}" excluído pela moderação. As denúncias vinculadas foram registradas como RESOLVIDA no histórico.`
-      );
-      if (empId) {
-        setServicosPorEmp((prev) => ({
-          ...prev,
-          [empId]: (prev[empId] || []).filter((s) => s.id !== servicoId)
-        }));
+  function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number | null) {
+    setConfirmAcao({
+      title: 'Confirmar exclusão de serviço',
+      message: `Excluir definitivamente o produto/serviço "${titulo}"?`,
+      detail: 'As denúncias vinculadas serão registradas como RESOLVIDA no histórico.',
+      danger: true,
+      run: async () => {
+        setProcessandoId(servicoId);
+        setErro('');
+        setFeedback('');
+        try {
+          await api.deletarServico(servicoId);
+          setFeedback(
+            `Serviço "${titulo}" excluído pela moderação. As denúncias vinculadas foram registradas como RESOLVIDA no histórico.`
+          );
+          if (empId) {
+            setServicosPorEmp((prev) => ({
+              ...prev,
+              [empId]: (prev[empId] || []).filter((s) => s.id !== servicoId)
+            }));
+          }
+          await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
+        } catch (err) {
+          setErro(getErrorMessage(err));
+        } finally {
+          setProcessandoId(null);
+        }
       }
-      await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
-    } catch (err) {
-      setErro(getErrorMessage(err));
-    } finally {
-      setProcessandoId(null);
-    }
+    });
   }
 
   async function atualizarDenuncia(denuncia: DenunciaServico, novoStatus: 'ABERTA' | 'DESCARTADA') {
@@ -393,22 +401,27 @@ export function PainelModeracao({
     }
   }
 
-  async function aprovarExclusaoAvaliacao(sol: SolicitacaoExclusaoAvaliacao) {
-    if (!window.confirm(`Aprovar e excluir o comentário de ${sol.avaliacaoAutor} em "${sol.alvoTitulo}"?`)) {
-      return;
-    }
-    setProcessandoId(sol.id);
-    setErro('');
-    setFeedback('');
-    try {
-      await api.decidirExclusaoAvaliacaoAdmin(sol.id, { status: 'APROVADA' });
-      setFeedback(`Solicitação #${sol.id} aprovada: a avaliação foi excluída e o empreendedor notificado.`);
-      await Promise.all([carregarExclusoes(), atualizarContadoresAbertos()]);
-    } catch (err) {
-      setErro(getErrorMessage(err));
-    } finally {
-      setProcessandoId(null);
-    }
+  function aprovarExclusaoAvaliacao(sol: SolicitacaoExclusaoAvaliacao) {
+    setConfirmAcao({
+      title: 'Aprovar exclusão de avaliação',
+      message: `Aprovar e excluir o comentário de ${sol.avaliacaoAutor} em "${sol.alvoTitulo}"?`,
+      detail: 'A avaliação será removida permanentemente e o empreendedor será notificado.',
+      danger: true,
+      run: async () => {
+        setProcessandoId(sol.id);
+        setErro('');
+        setFeedback('');
+        try {
+          await api.decidirExclusaoAvaliacaoAdmin(sol.id, { status: 'APROVADA' });
+          setFeedback(`Solicitação #${sol.id} aprovada: a avaliação foi excluída e o empreendedor notificado.`);
+          await Promise.all([carregarExclusoes(), atualizarContadoresAbertos()]);
+        } catch (err) {
+          setErro(getErrorMessage(err));
+        } finally {
+          setProcessandoId(null);
+        }
+      }
+    });
   }
 
   async function rejeitarExclusaoAvaliacao(sol: SolicitacaoExclusaoAvaliacao) {
@@ -1177,6 +1190,27 @@ export function PainelModeracao({
           )}
         </>
       )}
+      <ConfirmModal
+        open={Boolean(confirmAcao)}
+        title={confirmAcao?.title || ''}
+        message={confirmAcao?.message || ''}
+        detail={confirmAcao?.detail}
+        danger={confirmAcao?.danger}
+        loading={confirmando}
+        confirmLabel="Sim"
+        cancelLabel="Não"
+        onConfirm={async () => {
+          if (!confirmAcao) return;
+          setConfirmando(true);
+          try {
+            await confirmAcao.run();
+            setConfirmAcao(null);
+          } finally {
+            setConfirmando(false);
+          }
+        }}
+        onCancel={() => setConfirmAcao(null)}
+      />
     </section>
   );
 }

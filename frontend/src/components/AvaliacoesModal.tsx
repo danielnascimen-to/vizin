@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
+import { ConfirmModal } from './ConfirmModal';
 import { api, getErrorMessage } from '../services/api';
 import type {
   AvaliacaoResumo,
@@ -81,6 +82,8 @@ export function AvaliacoesModal({
   const [solicitandoId, setSolicitandoId] = useState<number | null>(null);
   const [motivoExclusao, setMotivoExclusao] = useState('');
   const [enviandoSolicitacao, setEnviandoSolicitacao] = useState(false);
+  const [confirmExcluirId, setConfirmExcluirId] = useState<number | null>(null);
+  const [excluindoAvaliacao, setExcluindoAvaliacao] = useState(false);
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
@@ -172,18 +175,24 @@ export function AvaliacoesModal({
     }
   }
 
-  async function handleExcluir(id: number) {
-    if (!alvo || !window.confirm('Remover esta avaliação?')) return;
+  function handleExcluir(id: number) {
+    setConfirmExcluirId(id);
+  }
+
+  async function confirmarExclusaoAvaliacao() {
+    if (!alvo || !confirmExcluirId) return;
+    setExcluindoAvaliacao(true);
     setErro('');
     setSucesso('');
     try {
-      await api.excluirAvaliacao(id);
+      await api.excluirAvaliacao(confirmExcluirId);
       const res = await api.listarAvaliacoes(alvo.tipo, alvo.id);
       setDados(res);
       if (!res.minhaAvaliacao) {
         setNota(5);
         setComentario('');
       }
+      setConfirmExcluirId(null);
       setSucesso('Avaliação removida.');
       onResumoAtualizado?.(alvo.id, {
         alvoId: alvo.id,
@@ -192,6 +201,8 @@ export function AvaliacoesModal({
       });
     } catch (err) {
       setErro(getErrorMessage(err));
+    } finally {
+      setExcluindoAvaliacao(false);
     }
   }
 
@@ -407,6 +418,18 @@ export function AvaliacoesModal({
           )}
         </div>
       </div>
+      <ConfirmModal
+        open={Boolean(confirmExcluirId)}
+        title="Confirmar exclusão de avaliação"
+        message="Deseja realmente excluir esta avaliação?"
+        detail="Esta ação removerá a nota e o comentário permanentemente."
+        danger
+        loading={excluindoAvaliacao}
+        confirmLabel="Sim"
+        cancelLabel="Não"
+        onConfirm={confirmarExclusaoAvaliacao}
+        onCancel={() => setConfirmExcluirId(null)}
+      />
     </div>
   );
 }

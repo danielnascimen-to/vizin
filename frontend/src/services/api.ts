@@ -7,6 +7,9 @@ import type {
   AvaliacaoResumo,
   AvaliacoesListaResponse,
   SolicitacaoExclusaoAvaliacao,
+  PerfilUsuario,
+  AtualizarPerfilPayload,
+  SolicitacaoAlteracaoEmail,
   SuportePayload,
   TipoAvaliacao,
   Empreendedor,
@@ -143,6 +146,35 @@ export const api = {
     dataNascimento: string;
   }) => request<AuthResponse>('/api/auth/register', { method: 'POST', body: payload }),
   me: () => request<UsuarioMe>('/api/auth/me', { auth: true }),
+  obterMeuPerfil: () => request<PerfilUsuario>('/api/auth/me/perfil', { auth: true }),
+  atualizarMeuPerfil: (payload: AtualizarPerfilPayload) =>
+    request<PerfilUsuario>('/api/auth/me/perfil', {
+      method: 'PUT',
+      body: payload,
+      auth: true
+    }),
+  listarMinhasAlteracoesEmail: () =>
+    request<SolicitacaoAlteracaoEmail[]>('/api/auth/me/alteracoes-email', { auth: true }),
+  solicitarAlteracaoEmail: (payload: { novoEmail: string; motivo?: string }) =>
+    request<SolicitacaoAlteracaoEmail>('/api/auth/me/alteracoes-email', {
+      method: 'POST',
+      body: payload,
+      auth: true
+    }),
+  listarAlteracoesEmailAdmin: (params: { status?: string; busca?: string } = {}) =>
+    request<SolicitacaoAlteracaoEmail[]>(
+      `/api/admin/usuarios/alteracoes-email${buildQuery(params)}`,
+      { auth: true }
+    ),
+  decidirAlteracaoEmailAdmin: (
+    id: number,
+    payload: { status: 'APROVADA' | 'REJEITADA'; respostaAdmin?: string }
+  ) =>
+    request<SolicitacaoAlteracaoEmail>(`/api/admin/usuarios/alteracoes-email/${id}`, {
+      method: 'PATCH',
+      body: payload,
+      auth: true
+    }),
 
   // Mural público e área do dono
   listarEmpreendedores: (params?: QueryParams) =>

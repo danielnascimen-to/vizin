@@ -11,6 +11,7 @@ import type { Servico, ServicoPayload } from '../types/api';
 import { mergeUnique } from '../utils/filterHelpers';
 import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { ConfirmModal } from './ConfirmModal';
 
 const CATEGORIAS_SUGERIDAS = [
   'Alimentação',
@@ -67,6 +68,7 @@ export function GerenciarServicosNegocio({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [excluindoId, setExcluindoId] = useState<number | null>(null);
+  const [confirmExcluirSrv, setConfirmExcluirSrv] = useState<Servico | null>(null);
   const [processandoImagem, setProcessandoImagem] = useState(false);
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
@@ -183,11 +185,13 @@ export function GerenciarServicosNegocio({
     }
   }
 
-  async function handleExcluir(srv: Servico) {
-    if (!window.confirm(`Remover "${srv.titulo}" do catálogo de serviços?`)) {
-      return;
-    }
+  function handleExcluir(srv: Servico) {
+    setConfirmExcluirSrv(srv);
+  }
 
+  async function confirmarExclusaoServico() {
+    if (!confirmExcluirSrv) return;
+    const srv = confirmExcluirSrv;
     setExcluindoId(srv.id);
     setErro('');
     setSucesso('');
@@ -196,6 +200,7 @@ export function GerenciarServicosNegocio({
       if (editandoId === srv.id) {
         cancelarEdicao();
       }
+      setConfirmExcluirSrv(null);
       setSucesso(`"${srv.titulo}" removido do catálogo.`);
       await carregar();
     } catch (err) {
@@ -426,6 +431,18 @@ export function GerenciarServicosNegocio({
               : 'Publicar produto / serviço'}
         </button>
       </form>
+      <ConfirmModal
+        open={Boolean(confirmExcluirSrv)}
+        title="Confirmar exclusão de serviço"
+        message={confirmExcluirSrv ? `Deseja realmente excluir "${confirmExcluirSrv.titulo}" do catálogo?` : ''}
+        detail="Esta ação não poderá ser desfeita."
+        danger
+        loading={Boolean(excluindoId)}
+        confirmLabel="Sim"
+        cancelLabel="Não"
+        onConfirm={confirmarExclusaoServico}
+        onCancel={() => setConfirmExcluirSrv(null)}
+      />
     </div>
   );
 }

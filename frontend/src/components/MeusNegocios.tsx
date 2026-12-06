@@ -26,6 +26,7 @@ import {
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
+import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { ChatModeracao } from './ChatModeracao';
@@ -77,7 +78,7 @@ const INITIAL_FORM: EmpreendedorFormState = {
   ramoAtuacao: '',
   telefone: '',
   email: '',
-  localizacao: 'Niterói - RJ',
+  localizacao: 'Icaraí - Niterói/RJ',
   tipoAtendimento: 'PRESENCIAL',
   instagram: '',
   sitePortfolio: '',
@@ -121,7 +122,6 @@ export function MeusNegocios({
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
 
-  // Acompanhamento de avaliações recebidas (negócios e serviços)
   const [resumosEmp, setResumosEmp] = useState<Record<number, AvaliacaoResumo>>({});
   const [resumosSrv, setResumosSrv] = useState<Record<number, AvaliacaoResumo>>({});
   const [meusServicos, setMeusServicos] = useState<Servico[]>([]);
@@ -244,7 +244,7 @@ export function MeusNegocios({
       ramoAtuacao: emp.ramoAtuacao || '',
       telefone: emp.telefone || '',
       email: emp.email || '',
-      localizacao: emp.localizacao || 'Niterói - RJ',
+      localizacao: emp.localizacao || 'Niterói/RJ',
       tipoAtendimento: emp.tipoAtendimento || 'PRESENCIAL',
       instagram: emp.instagram || '',
       sitePortfolio: emp.sitePortfolio || '',
@@ -291,6 +291,10 @@ export function MeusNegocios({
     e.preventDefault();
     if (!form.ramoAtuacao.trim()) {
       setErro('Selecione ou informe o ramo de atuação do seu negócio.');
+      return;
+    }
+    if (!form.localizacao.trim()) {
+      setErro('Selecione ou informe a localização (bairro/cidade) do seu negócio.');
       return;
     }
     setSaving(true);
@@ -541,11 +545,15 @@ export function MeusNegocios({
             </label>
             <label>
               Localização / Área de atendimento
-              <input
-                required
+              <AutocompleteInput
+                ariaLabel="Localização ou bairro em Niterói e região"
+                placeholder="Clique para escolher bairro de Niterói e região ou digite..."
                 value={form.localizacao}
-                onChange={(e) => setForm({ ...form, localizacao: e.target.value })}
-                placeholder="Ex: Icaraí - Niterói/RJ"
+                options={mergeUnique(
+                  dados.content.map((e) => e.localizacao),
+                  LOCALIZACOES_NITEROI_REGIAO
+                )}
+                onChange={(val) => setForm((prev) => ({ ...prev, localizacao: val }))}
               />
               <span className="field-hint">
                 Privacidade: se trabalha de casa, informe apenas bairro e cidade (não informe rua ou número residencial).
@@ -755,15 +763,15 @@ export function MeusNegocios({
       </div>
 
       {negociosAprovados.length > 0 && (
-        <div className="panel" style={{ marginTop: '1.5rem' }}>
-          <div className="panel-title-row">
-            <div>
+        <div className="panel reviews-tracking-panel">
+          <div className="reviews-panel-header">
+            <div className="reviews-panel-copy">
               <h2>Acompanhamento de Avaliações</h2>
               <p className="card-subtitle">
                 Visualize notas e comentários recebidos nos seus negócios e serviços, ou solicite revisão à moderação.
               </p>
             </div>
-            <span className="badge badge-ramo">
+            <span className="badge badge-ramo reviews-total-pill">
               {totalAvaliacoesRecebidas}{' '}
               {totalAvaliacoesRecebidas === 1 ? 'avaliação recebida' : 'avaliações recebidas'}
             </span>
@@ -780,15 +788,13 @@ export function MeusNegocios({
                 );
 
                 return (
-                  <article key={`rev-emp-${emp.id}`} className="list-card">
-                    <div className="card-top">
-                      <div>
+                  <article key={`rev-emp-${emp.id}`} className="list-card review-track-card">
+                    <div className="review-track-row">
+                      <div className="review-track-info">
                         <strong>{emp.nomeNegocio}</strong>
-                        <span className="small-meta" style={{ marginLeft: '0.5rem' }}>
-                          Negócio • {emp.ramoAtuacao}
-                        </span>
+                        <span className="small-meta">Negócio • {emp.ramoAtuacao}</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <div className="review-track-actions">
                         <RatingPill
                           resumo={resumo}
                           onClick={() =>
@@ -822,12 +828,12 @@ export function MeusNegocios({
                     {servicosDoNegocio.length > 0 && (
                       <div className="servicos-mini-list" style={{ marginTop: '0.75rem' }}>
                         {servicosDoNegocio.map((srv) => (
-                          <div key={`rev-srv-${srv.id}`} className="servico-mini-item">
-                            <div className="servico-mini-info">
+                          <div key={`rev-srv-${srv.id}`} className="servico-mini-item review-track-row">
+                            <div className="review-track-info">
                               <strong>{srv.titulo}</strong>
                               <span className="small-meta">Serviço • {srv.categoria}</span>
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <div className="review-track-actions">
                               <RatingPill
                                 resumo={resumosSrv[srv.id]}
                                 onClick={() =>
