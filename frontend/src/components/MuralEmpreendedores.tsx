@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import type { AvaliacaoResumo, Empreendedor, MuralState, PaginaResponse, TipoAtendimento } from '../types/api';
 import {
@@ -12,10 +12,16 @@ import {
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
+import {
+  filtrarPorRaioKm,
+  formatarDistancia,
+  mapearEmpreendedoresComGeo
+} from '../utils/geoHelpers';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { BrandLogo } from './BrandLogo';
+import { MapaEmpreendedores, type ProximidadeFiltro } from './MapaEmpreendedores';
 import { MuralCarousel } from './MuralCarousel';
 import { Pagination } from './Pagination';
 import { WhatsAppButton } from './WhatsAppButton';
@@ -73,6 +79,9 @@ export function MuralEmpreendedores({
   const [erro, setErro] = useState('');
   const [resumosAvaliacoes, setResumosAvaliacoes] = useState<Record<number, AvaliacaoResumo>>({});
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<Empreendedor | null>(null);
+  const [mapaAberto, setMapaAberto] = useState(false);
+  const [proximidade, setProximidade] = useState<ProximidadeFiltro | null>(null);
+  const [poolMapa, setPoolMapa] = useState<Empreendedor[]>([]);
 
   useEffect(() => {
     let ativo = true;
@@ -167,6 +176,70 @@ export function MuralEmpreendedores({
   }, [filtrosAplicados, page]);
 
   useEffect(() => {
+    if (!mapaAberto && !proximidade) return;
+    let ativo = true;
+
+    api
+      .listarEmpreendedores({
+        busca: filtrosAplicados.busca,
+        ramo: filtrosAplicados.ramo,
+        localizacao: filtrosAplicados.localizacao,
+        tipoAtendimento: filtrosAplicados.tipoAtendimento,
+        page: 0,
+        size: 100
+      })
+      .then((res) => {
+        if (!ativo) return;
+        const lista = res?.content || [];
+        setPoolMapa(lista);
+        const ids = lista.map((e) => e.id);
+        if (ids.length > 0) {
+          api
+            .listarResumosAvaliacoes('EMPREENDEDOR', ids)
+            .then((mapa) => {
+              if (!ativo || !mapa) return;
+              setResumosAvaliacoes((prev) => {
+                const next = { ...prev };
+                for (const [k, v] of Object.entries(mapa)) {
+                  next[Number(k)] = v;
+                }
+                return next;
+              });
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      ativo = false;
+    };
+  }, [mapaAberto, proximidade, filtrosAplicados]);
+
+  const itensComGeo = useMemo(() => {
+    const fonte = mapaAberto || proximidade ? poolMapa : dados.content;
+    const mapeados = mapearEmpreendedoresComGeo(fonte, proximidade ? proximidade.ponto : null);
+    return proximidade ? filtrarPorRaioKm(mapeados, proximidade.raioKm) : mapeados;
+  }, [mapaAberto, proximidade, poolMapa, dados.content]);
+
+  const distanciaPorEmpId = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const item of itensComGeo) {
+      if (item.distanciaKm !== null) {
+        map[item.empreendedor.id] = item.distanciaKm;
+      }
+    }
+    return map;
+  }, [itensComGeo]);
+
+  const listaExibida = useMemo(() => {
+    if (proximidade) {
+      return itensComGeo.map((i) => i.empreendedor);
+    }
+    return dados.content;
+  }, [proximidade, itensComGeo, dados.content]);
+
+  useEffect(() => {
     if (!avaliacaoInicialId) return;
     let ativo = true;
     const encontrado = dados.content.find((e) => e.id === avaliacaoInicialId);
@@ -199,6 +272,7 @@ export function MuralEmpreendedores({
   }
 
   function limparFiltros() {
+    setProximidade(null);
     aplicarImediato({ busca: '', ramo: '', localizacao: '', tipoAtendimento: '' });
   }
 
@@ -207,7 +281,7 @@ export function MuralEmpreendedores({
     aplicarImediato({ busca, ramo: novoRamo, localizacao, tipoAtendimento });
   }
 
-  const temFiltroAtivo = Boolean(busca || ramo || localizacao || tipoAtendimento);
+  const temFiltroAtivo = Boolean(busca || ramo || localizacao || tipoAtendimento || proximidade);
 
   return (
     <section className="section">
@@ -226,6 +300,37 @@ export function MuralEmpreendedores({
       </div>
 
       <MuralCarousel empreendedores={destaques} onVerServicos={onVerServicos} />
+
+      <div className="map-toggle-bar">
+        <button
+          type="button"
+          className={mapaAberto ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+          onClick={() => setMapaAberto((prev) => !prev)}
+        >
+          {mapaAberto ? 'Ocultar mapa de bairros' : 'Explorar no mapa por bairro / proximidade'}
+        </button>
+        {proximidade && (
+          <span className="small-meta">
+            Raio ativo: <strong>{proximidade.raioKm} km</strong> de{' '}
+            <strong>{proximidade.origemLabel}</strong> ({listaExibida.length} resultado
+            {listaExibida.length === 1 ? '' : 's'})
+          </span>
+        )}
+      </div>
+
+      {mapaAberto && (
+        <MapaEmpreendedores
+          itens={itensComGeo}
+          proximidade={proximidade}
+          onChangeProximidade={setProximidade}
+          onVerServicos={onVerServicos}
+          onAbrirAvaliacoes={setAvaliacaoAlvo}
+          onFiltrarBairro={(bairroNome) =>
+            aplicarImediato({ busca, ramo, localizacao: bairroNome, tipoAtendimento })
+          }
+          resumosAvaliacoes={resumosAvaliacoes}
+        />
+      )}
 
       <form
         className="filter-bar filter-bar-4"
@@ -327,6 +432,16 @@ export function MuralEmpreendedores({
               {formatTipoAtendimento(tipoAtendimento)} <span className="filter-tag-x">✕</span>
             </button>
           )}
+          {proximidade && (
+            <button
+              type="button"
+              className="active-filter-tag"
+              onClick={() => setProximidade(null)}
+            >
+              Até {proximidade.raioKm} km de {proximidade.origemLabel}{' '}
+              <span className="filter-tag-x">✕</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -347,7 +462,7 @@ export function MuralEmpreendedores({
 
       {loading ? (
         <div className="state-box">Filtrando empreendedores...</div>
-      ) : dados.content.length === 0 ? (
+      ) : listaExibida.length === 0 ? (
         <div className="state-box state-box-empty">
           <p>Nenhum empreendedor aprovado encontrado com esses filtros.</p>
           {temFiltroAtivo && (
@@ -359,7 +474,7 @@ export function MuralEmpreendedores({
       ) : (
         <>
           <div className="card-grid">
-            {dados.content.map((emp) => {
+            {listaExibida.map((emp) => {
               const telUrl = buildPhoneLink(emp.telefone);
               const mapsUrl = buildGoogleMapsUrl(emp.localizacao, emp.tipoAtendimento);
               const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
@@ -389,6 +504,9 @@ export function MuralEmpreendedores({
                     )}
                     <span className="card-cover-pill">
                       {formatTipoAtendimento(emp.tipoAtendimento)}
+                      {distanciaPorEmpId[emp.id] !== undefined
+                        ? ` • ~${formatarDistancia(distanciaPorEmpId[emp.id])}`
+                        : ''}
                     </span>
                   </div>
 
@@ -493,14 +611,16 @@ export function MuralEmpreendedores({
             })}
           </div>
 
-          <Pagination
-            page={dados.page}
-            totalPages={dados.totalPages}
-            totalElements={dados.totalElements}
-            onPageChange={(novaPagina: number) =>
-              onChangeEstado((prev) => ({ ...prev, page: novaPagina }))
-            }
-          />
+          {!proximidade && (
+            <Pagination
+              page={dados.page}
+              totalPages={dados.totalPages}
+              totalElements={dados.totalElements}
+              onPageChange={(novaPagina: number) =>
+                onChangeEstado((prev) => ({ ...prev, page: novaPagina }))
+              }
+            />
+          )}
         </>
       )}
       <AvaliacoesModal
