@@ -118,10 +118,10 @@ function AppContent() {
     if (!acao) return;
 
     if (acao.tab === 'usuarios') {
-      setUsuariosSecaoInicial(acao.secao === 'emails' ? 'emails' : 'usuarios');
+      setUsuariosSecaoInicial(acao.secao === 'emails' || acao.secao === 'aprovacoes_master' ? acao.secao : 'usuarios');
     } else if (acao.tab === 'moderacao') {
       setModeracaoNav({
-        secao: acao.secao && acao.secao !== 'emails' ? acao.secao : 'empreendedores',
+        secao: acao.secao && acao.secao !== 'emails' && acao.secao !== 'aprovacoes_master' ? acao.secao : 'empreendedores',
         statusFiltro: acao.abrirChat ? '' : acao.statusFiltro,
         chatEmpreendedorId: acao.abrirChat ? acao.empreendedorId ?? null : null
       });

@@ -64,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isAuthenticated: Boolean(user),
         isAdmin: isAdminRole(user),
+        isAdminPrincipal: Boolean(isAdminRole(user) && user?.adminPrincipal),
         login,
         register,
         logout,

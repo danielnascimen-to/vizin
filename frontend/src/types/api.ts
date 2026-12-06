@@ -13,6 +13,7 @@ export interface PaginaResponse<T> {
 }
 
 export interface UsuarioMe {
+  adminPrincipal?: boolean;
   id?: number;
   nome: string;
   email: string;
@@ -120,7 +121,7 @@ export interface MensagemResumo {
 export interface NotificacaoAcao {
   tab?: string;
   empreendedorId?: number;
-  secao?: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio';
+  secao?: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio' | 'aprovacoes_master';
   alvoId?: number;
   abrirAvaliacoes?: boolean;
   tipoAvaliacao?: TipoAvaliacao;
@@ -148,7 +149,7 @@ export interface NotificacaoBackend {
   titulo: string;
   descricao: string;
   targetTab: string | null;
-  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio' | null;
+  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | 'emails' | 'exclusoes_negocio' | 'aprovacoes_master' | null;
   referenciaId: number | null;
   lida: boolean;
   criadoEm: string;
@@ -290,6 +291,30 @@ export interface SolicitacaoExclusaoNegocio {
   motivo: string;
   status: 'PENDENTE' | 'APROVADA' | 'REJEITADA' | string;
   respostaAdmin: string | null;
+  criadoEm: string;
+  resolvidoEm: string | null;
+}
+
+export interface CursoPayload {
+  titulo: string;
+  descricao: string;
+  instrutor: string;
+  cargaHoraria: number;
+  categoria: string;
+  linkAcesso: string;
+}
+
+export interface SolicitacaoMaster {
+  id: number;
+  tipoAcao: 'CRIAR_CURSO' | 'EXCLUIR_CURSO' | 'EXCLUIR_USUARIO' | 'EXCLUIR_EMPREENDEDOR' | 'EXCLUIR_SERVICO' | string;
+  alvoId: number | null;
+  alvoResumo: string;
+  dadosJson: string | null;
+  motivo: string | null;
+  solicitanteUsuarioId: number | null;
+  solicitanteNome: string;
+  status: 'PENDENTE' | 'APROVADA' | 'REJEITADA' | string;
+  respostaMaster: string | null;
   criadoEm: string;
   resolvidoEm: string | null;
 }

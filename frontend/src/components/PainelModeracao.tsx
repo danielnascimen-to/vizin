@@ -1,5 +1,6 @@
 import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
 import type {
   DenunciaServico,
@@ -111,6 +112,7 @@ export function PainelModeracao({
   navInicial,
   onConsumeNavInicial
 }: PainelModeracaoProps) {
+  const { isAdminPrincipal } = useAuth();
   const [secao, setSecao] = useState<ModeracaoSecao>(
     () => navInicial?.secao || 'empreendedores'
   );
@@ -147,7 +149,8 @@ export function PainelModeracao({
   const [servicosPorEmp, setServicosPorEmp] = useState<Record<number, Servico[]>>({});
   const [carregandoServicosId, setCarregandoServicosId] = useState<number | null>(null);
   const [processandoId, setProcessandoId] = useState<number | null>(null);
-  const [confirmAcao, setConfirmAcao] = useState<{ title: string; message: string; detail?: string; danger?: boolean; run: () => Promise<void> } | null>(null);
+  const [confirmAcao, setConfirmAcao] = useState<{ title: string; message: string; detail?: string; danger?: boolean; withMotivo?: boolean; motivoPlaceholder?: string; run: (motivo: string) => Promise<void> } | null>(null);
+  const [confirmMotivo, setConfirmMotivo] = useState('');
   const [confirmando, setConfirmando] = useState(false);
 
   // Denúncias
@@ -403,35 +406,108 @@ export function PainelModeracao({
     }
   }
 
-  function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number | null) {
-    setConfirmAcao({
-      title: 'Confirmar exclusão de serviço',
-      message: `Excluir definitivamente o produto/serviço "${titulo}"?`,
-      detail: 'As denúncias vinculadas serão registradas como RESOLVIDA no histórico.',
-      danger: true,
-      run: async () => {
-        setProcessandoId(servicoId);
-        setErro('');
-        setFeedback('');
-        try {
-          await api.deletarServico(servicoId);
-          setFeedback(
-            `Serviço "${titulo}" excluído pela moderação. As denúncias vinculadas foram registradas como RESOLVIDA no histórico.`
-          );
-          if (empId) {
-            setServicosPorEmp((prev) => ({
-              ...prev,
-              [empId]: (prev[empId] || []).filter((s) => s.id !== servicoId)
-            }));
+  function excluirEmpreendedorAdmin(emp: Empreendedor) {
+    setConfirmMotivo('');
+    if (isAdminPrincipal) {
+      setConfirmAcao({
+        title: 'Confirmar exclusão de empreendedor',
+        message: `Excluir definitivamente o negócio "${emp.nomeNegocio}" (${emp.nome})?`,
+        detail: 'Todos os produtos/serviços e mensagens vinculadas a este negócio também serão removidos.',
+        danger: true,
+        run: async () => {
+          setProcessandoId(emp.id);
+          setErro('');
+          setFeedback('');
+          try {
+            await api.deletarEmpreendedor(emp.id);
+            setFeedback(`Negócio "${emp.nomeNegocio}" excluído definitivamente pelo Admin Master.`);
+            await Promise.all([carregar(), carregarDenuncias(), atualizarContadoresAbertos()]);
+          } catch (err) {
+            setErro(getErrorMessage(err));
+          } finally {
+            setProcessandoId(null);
           }
-          await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
-        } catch (err) {
-          setErro(getErrorMessage(err));
-        } finally {
-          setProcessandoId(null);
         }
-      }
-    });
+      });
+    } else {
+      setConfirmAcao({
+        title: 'Solicitar exclusão de empreendedor',
+        message: `Enviar pedido ao Admin Master para excluir o negócio "${emp.nomeNegocio}"?`,
+        detail: 'A exclusão só será executada após aprovação do Admin Master.',
+        danger: true,
+        withMotivo: true,
+        motivoPlaceholder: 'Explique ao Admin Master o motivo da exclusão deste empreendedor (opcional)...',
+        run: async (motivo: string) => {
+          setProcessandoId(emp.id);
+          setErro('');
+          setFeedback('');
+          try {
+            await api.solicitarExcluirEmpreendedorMaster(emp.id, motivo || undefined);
+            setFeedback(`Solicitação de exclusão de "${emp.nomeNegocio}" enviada para aprovação do Admin Master.`);
+          } catch (err) {
+            setErro(getErrorMessage(err));
+          } finally {
+            setProcessandoId(null);
+          }
+        }
+      });
+    }
+  }
+
+  function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number | null) {
+    setConfirmMotivo('');
+    if (isAdminPrincipal) {
+      setConfirmAcao({
+        title: 'Confirmar exclusão de serviço',
+        message: `Excluir definitivamente o produto/serviço "${titulo}"?`,
+        detail: 'As denúncias vinculadas serão registradas como RESOLVIDA no histórico.',
+        danger: true,
+        run: async () => {
+          setProcessandoId(servicoId);
+          setErro('');
+          setFeedback('');
+          try {
+            await api.deletarServico(servicoId);
+            setFeedback(
+              `Serviço "${titulo}" excluído pelo Admin Master. As denúncias vinculadas foram registradas como RESOLVIDA no histórico.`
+            );
+            if (empId) {
+              setServicosPorEmp((prev) => ({
+                ...prev,
+                [empId]: (prev[empId] || []).filter((s) => s.id !== servicoId)
+              }));
+            }
+            await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
+          } catch (err) {
+            setErro(getErrorMessage(err));
+          } finally {
+            setProcessandoId(null);
+          }
+        }
+      });
+    } else {
+      setConfirmAcao({
+        title: 'Solicitar exclusão de serviço',
+        message: `Enviar pedido ao Admin Master para excluir o produto/serviço "${titulo}"?`,
+        detail: 'A exclusão só será executada após aprovação do Admin Master.',
+        danger: true,
+        withMotivo: true,
+        motivoPlaceholder: 'Explique ao Admin Master o motivo da exclusão deste serviço (opcional)...',
+        run: async (motivo: string) => {
+          setProcessandoId(servicoId);
+          setErro('');
+          setFeedback('');
+          try {
+            await api.solicitarExcluirServicoMaster(servicoId, motivo || undefined);
+            setFeedback(`Solicitação de exclusão de "${titulo}" enviada para aprovação do Admin Master.`);
+          } catch (err) {
+            setErro(getErrorMessage(err));
+          } finally {
+            setProcessandoId(null);
+          }
+        }
+      });
+    }
   }
 
   async function atualizarDenuncia(denuncia: DenunciaServico, novoStatus: 'ABERTA' | 'DESCARTADA') {
@@ -1131,7 +1207,7 @@ export function PainelModeracao({
                           excluirServicoAdmin(d.servicoId!, d.servicoTitulo, d.empreendedorId)
                         }
                       >
-                        Excluir serviço
+                        {isAdminPrincipal ? 'Excluir serviço' : 'Solicitar exclusão'}
                       </button>
                     )}
                     {d.status === 'ABERTA' && (
@@ -1312,13 +1388,21 @@ export function PainelModeracao({
                         )}
                         <button
                           type="button"
-                          className="btn btn-danger"
+                          className="btn btn-ghost"
                           disabled={processandoId === emp.id}
                           onClick={() =>
                             setRejeitandoId(rejeitandoId === emp.id ? null : emp.id)
                           }
                         >
                           Rejeitar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          disabled={processandoId === emp.id}
+                          onClick={() => excluirEmpreendedorAdmin(emp)}
+                        >
+                          {isAdminPrincipal ? 'Excluir negócio' : 'Solicitar exclusão'}
                         </button>
                       </div>
 
@@ -1366,7 +1450,7 @@ export function PainelModeracao({
                                           excluirServicoAdmin(srv.id, srv.titulo, emp.id)
                                         }
                                       >
-                                        Excluir
+                                        {isAdminPrincipal ? 'Excluir' : 'Solicitar exclusão'}
                                       </button>
                                     </div>
                                   );
@@ -1429,6 +1513,9 @@ export function PainelModeracao({
         message={confirmAcao?.message || ''}
         detail={confirmAcao?.detail}
         danger={confirmAcao?.danger}
+        inputPlaceholder={confirmAcao?.motivoPlaceholder}
+        inputValue={confirmAcao?.withMotivo ? confirmMotivo : undefined}
+        onInputChange={confirmAcao?.withMotivo ? setConfirmMotivo : undefined}
         loading={confirmando}
         confirmLabel="Sim"
         cancelLabel="Não"
@@ -1436,13 +1523,17 @@ export function PainelModeracao({
           if (!confirmAcao) return;
           setConfirmando(true);
           try {
-            await confirmAcao.run();
+            await confirmAcao.run(confirmMotivo.trim());
             setConfirmAcao(null);
+            setConfirmMotivo('');
           } finally {
             setConfirmando(false);
           }
         }}
-        onCancel={() => setConfirmAcao(null)}
+        onCancel={() => {
+          setConfirmAcao(null);
+          setConfirmMotivo('');
+        }}
       />
     </section>
   );

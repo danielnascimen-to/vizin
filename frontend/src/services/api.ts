@@ -11,6 +11,8 @@ import type {
   AtualizarPerfilPayload,
   SolicitacaoAlteracaoEmail,
   SolicitacaoExclusaoNegocio,
+  CursoPayload,
+  SolicitacaoMaster,
   SuportePayload,
   TipoAvaliacao,
   Empreendedor,
@@ -204,6 +206,8 @@ export const api = {
       body: payload,
       auth: true
     }),
+  deletarEmpreendedor: (id: number) =>
+    request<void>(`/api/empreendedores/${id}`, { method: 'DELETE', auth: true }),
   listarMeusEmpreendedores: (params?: QueryParams) =>
     request<PaginaResponse<Empreendedor>>(`/api/empreendedores/meus${buildQuery(params)}`, {
       auth: true
@@ -303,6 +307,56 @@ export const api = {
     payload: { status: 'APROVADA' | 'REJEITADA'; respostaAdmin?: string }
   ) =>
     request<SolicitacaoExclusaoAvaliacao>(`/api/admin/avaliacoes/exclusoes/${id}`, {
+      method: 'PATCH',
+      body: payload,
+      auth: true
+    }),
+  criarCurso: (payload: CursoPayload) =>
+    request<Curso>('/api/cursos', { method: 'POST', body: payload, auth: true }),
+  deletarCurso: (id: number) =>
+    request<void>(`/api/cursos/${id}`, { method: 'DELETE', auth: true }),
+  excluirUsuarioAdmin: (id: number) =>
+    request<void>(`/api/admin/usuarios/${id}`, { method: 'DELETE', auth: true }),
+  solicitarCriarCursoMaster: (payload: CursoPayload & { motivo?: string }) =>
+    request<SolicitacaoMaster>('/api/admin/solicitacoes-master/cursos', {
+      method: 'POST',
+      body: payload,
+      auth: true
+    }),
+  solicitarExcluirCursoMaster: (cursoId: number, motivo?: string) =>
+    request<SolicitacaoMaster>(`/api/admin/solicitacoes-master/cursos/${cursoId}/exclusao`, {
+      method: 'POST',
+      body: { motivo: motivo || null },
+      auth: true
+    }),
+  solicitarExcluirUsuarioMaster: (usuarioId: number, motivo?: string) =>
+    request<SolicitacaoMaster>(`/api/admin/solicitacoes-master/usuarios/${usuarioId}/exclusao`, {
+      method: 'POST',
+      body: { motivo: motivo || null },
+      auth: true
+    }),
+  solicitarExcluirEmpreendedorMaster: (empreendedorId: number, motivo?: string) =>
+    request<SolicitacaoMaster>(`/api/admin/solicitacoes-master/empreendedores/${empreendedorId}/exclusao`, {
+      method: 'POST',
+      body: { motivo: motivo || null },
+      auth: true
+    }),
+  solicitarExcluirServicoMaster: (servicoId: number, motivo?: string) =>
+    request<SolicitacaoMaster>(`/api/admin/solicitacoes-master/servicos/${servicoId}/exclusao`, {
+      method: 'POST',
+      body: { motivo: motivo || null },
+      auth: true
+    }),
+  listarSolicitacoesMaster: (params: { status?: string; tipoAcao?: string; busca?: string } = {}) =>
+    request<SolicitacaoMaster[]>(
+      `/api/admin/solicitacoes-master${buildQuery(params)}`,
+      { auth: true }
+    ),
+  decidirSolicitacaoMaster: (
+    id: number,
+    payload: { status: 'APROVADA' | 'REJEITADA'; respostaMaster?: string }
+  ) =>
+    request<SolicitacaoMaster>(`/api/admin/solicitacoes-master/${id}`, {
       method: 'PATCH',
       body: payload,
       auth: true

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useToast } from '../context/useToast';
 import type { ThemeMode } from '../hooks/useTheme';
 import type { NotificacaoItem } from '../types/api';
 import { getInitials } from '../utils/imageHelpers';
@@ -39,6 +40,7 @@ export function Navbar({
   onClearAllNotifications
 }: NavbarProps) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const isDark = theme === 'dark';
 
@@ -78,6 +80,7 @@ export function Navbar({
   function handleLogout() {
     setMenuOpen(false);
     logout();
+    toast.info('Você saiu da sua conta.');
     if (activeTab === 'meus' || activeTab === 'perfil' || activeTab === 'moderacao' || activeTab === 'usuarios') {
       onChangeTab('mural');
     }

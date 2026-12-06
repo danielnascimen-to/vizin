@@ -13,6 +13,7 @@ export interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isAdminPrincipal: boolean;
   login: (email: string, senha: string) => Promise<UsuarioMe>;
   register: (payload: RegisterPayload) => Promise<UsuarioMe>;
   logout: () => void;

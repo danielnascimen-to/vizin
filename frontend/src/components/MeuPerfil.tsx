@@ -1,6 +1,7 @@
 import { useToast } from '../context/useToast';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
+import { PasswordInput } from './PasswordInput';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type { PerfilUsuario, SolicitacaoAlteracaoEmail } from '../types/api';
 
@@ -220,8 +221,7 @@ export function MeuPerfil() {
 
             <label>
               Senha atual
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="current-password"
                 value={senhaAtual}
                 onChange={(e) => setSenhaAtual(e.target.value)}
@@ -231,8 +231,7 @@ export function MeuPerfil() {
 
             <label>
               Nova senha
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 minLength={6}
                 value={novaSenha}
@@ -243,8 +242,7 @@ export function MeuPerfil() {
 
             <label>
               Confirmar nova senha
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 value={confirmarSenha}
                 onChange={(e) => setConfirmarSenha(e.target.value)}

@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useToast } from '../context/useToast';
 import { ApiError, getErrorMessage } from '../services/api';
+import { PasswordInput } from './PasswordInput';
 
 interface AuthModalProps {
   open: boolean;
@@ -9,6 +11,7 @@ interface AuthModalProps {
 
 export function AuthModal({ open, onClose }: AuthModalProps) {
   const { login, register } = useAuth();
+  const toast = useToast();
   const [modo, setModo] = useState<'login' | 'register'>('login');
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
@@ -28,15 +31,27 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
     try {
       if (modo === 'login') {
-        await login(email, senha);
+        const logged = await login(email, senha);
+        const primeiroNome = String(logged?.nome || '').trim().split(/\s+/)[0];
+        toast.success(
+          primeiroNome ? `Bem-vindo(a) de volta, ${primeiroNome}!` : 'Login realizado com sucesso!'
+        );
       } else {
-        await register({ nome, email, senha, dataNascimento });
+        const created = await register({ nome, email, senha, dataNascimento });
+        const primeiroNome = String(created?.nome || nome).trim().split(/\s+/)[0];
+        toast.success(
+          primeiroNome
+            ? `Conta criada com sucesso! Bem-vindo(a) à Vizin, ${primeiroNome}!`
+            : 'Conta criada com sucesso!'
+        );
       }
       setSenha('');
       onClose();
     } catch (err) {
-      setErro(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setErro(msg);
       setCamposErro(err instanceof ApiError ? err.campos : null);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -119,9 +134,9 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
           <label>
             Senha
-            <input
-              type="password"
+            <PasswordInput
               required
+              autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               placeholder={modo === 'register' ? 'Mínimo 8 caracteres fortes' : 'Sua senha'}

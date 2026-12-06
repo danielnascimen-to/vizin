@@ -13,6 +13,7 @@ import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Empreendedor;
 import com.vizin.model.Usuario;
 import com.vizin.repository.EmpreendedorRepository;
+import com.vizin.repository.SolicitacaoExclusaoNegocioRepository;
 import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
@@ -40,17 +41,23 @@ public class EmpreendedorService {
 
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
+    private final SolicitacaoExclusaoNegocioRepository solicitacaoExclusaoNegocioRepository;
+    private final UsuarioAdminService usuarioAdminService;
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
 
     public EmpreendedorService(
             EmpreendedorRepository repository,
             UsuarioRepository usuarioRepository,
+            SolicitacaoExclusaoNegocioRepository solicitacaoExclusaoNegocioRepository,
+            UsuarioAdminService usuarioAdminService,
             ContextoAutenticacao contextoAutenticacao,
             NotificacaoService notificacaoService
     ) {
         this.repository = repository;
         this.usuarioRepository = usuarioRepository;
+        this.solicitacaoExclusaoNegocioRepository = solicitacaoExclusaoNegocioRepository;
+        this.usuarioAdminService = usuarioAdminService;
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
     }
@@ -238,11 +245,27 @@ public class EmpreendedorService {
 
     @Transactional
     public void deletar(Long id) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        Usuario usuario = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
+
+        if (!usuarioAdminService.isAdminPrincipal(usuario)) {
+            throw new AcessoNegadoException(
+                    "Apenas o administrador principal pode excluir empreendedores diretamente. Envie uma solicitação de aprovação."
+            );
+        }
+
+        executarExclusaoEmpreendedor(id);
+    }
+
+    @Transactional
+    public void executarExclusaoEmpreendedor(Long id) {
         Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
 
-        validarPropriedade(empreendedor, "Você não tem permissão para excluir este empreendedor.");
-
+        solicitacaoExclusaoNegocioRepository.desvincularPorEmpreendedorId(id);
         repository.delete(empreendedor);
     }
 

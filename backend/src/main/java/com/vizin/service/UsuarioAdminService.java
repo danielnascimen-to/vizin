@@ -13,6 +13,8 @@ import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
 import com.vizin.util.PageUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +32,9 @@ public class UsuarioAdminService {
 
     private final UsuarioRepository usuarioRepository;
     private final ContextoAutenticacao contextoAutenticacao;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Value("${app.admin.email:}")
     private String adminPrincipalEmail;
@@ -98,7 +103,78 @@ public class UsuarioAdminService {
         return UsuarioAdminResponse.fromEntity(salvo, isAdminPrincipal(salvo));
     }
 
-    private boolean isAdminPrincipal(Usuario usuario) {
+    @Transactional
+    public void excluirUsuarioDireto(Long id) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        Usuario solicitante = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
+
+        if (!isAdminPrincipal(solicitante)) {
+            throw new AcessoNegadoException(
+                    "Apenas o administrador principal pode excluir usuários diretamente. Envie uma solicitação de aprovação."
+            );
+        }
+
+        if (principal.getId().equals(id)) {
+            throw new ConflitoException("Você não pode excluir a própria conta.");
+        }
+
+        executarExclusaoUsuario(id);
+    }
+
+    @Transactional
+    public void executarExclusaoUsuario(Long id) {
+        Usuario alvo = usuarioRepository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
+
+        if (isAdminPrincipal(alvo)) {
+            throw new AcessoNegadoException("O administrador principal não pode ser excluído.");
+        }
+
+        // Limpa vínculos com segurança antes da exclusão definitiva
+        entityManager.createNativeQuery(
+                        "UPDATE solicitacoes_exclusao_negocio SET empreendedor_id = NULL " +
+                                "WHERE empreendedor_id IN (SELECT id FROM empreendedores WHERE usuario_id = :uid)")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM mensagens_moderacao WHERE autor_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM empreendedores WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("UPDATE solicitacoes_master SET solicitante_usuario_id = NULL WHERE solicitante_usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("UPDATE denuncias_servico SET usuario_id = NULL WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("UPDATE mensagens_suporte SET usuario_id = NULL WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM solicitacoes_exclusao_avaliacao WHERE solicitante_usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM solicitacoes_exclusao_negocio WHERE solicitante_usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM solicitacoes_alteracao_email WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM avaliacoes WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM notificacoes WHERE usuario_id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM usuarios WHERE id = :uid")
+                .setParameter("uid", id)
+                .executeUpdate();
+    }
+
+    public boolean isAdminPrincipal(Usuario usuario) {
         if (usuario == null || usuario.getEmail() == null) return false;
         if (adminPrincipalEmail == null || adminPrincipalEmail.isBlank()) return false;
         return usuario.getEmail().trim().equalsIgnoreCase(adminPrincipalEmail.trim());

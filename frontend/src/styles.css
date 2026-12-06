@@ -4103,3 +4103,93 @@ h3,
   }
 }
 /* === TOAST ALERTS GLOBAIS (END) === */
+
+/* === FIX MOBILE MODERACAO E PASSWORD INPUT (START) === */
+.section,
+.stack-list,
+.moderation-toolbar,
+.inline-search,
+.moderation-card,
+.moderation-info,
+.rejection-box,
+.reject-form {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.moderation-card {
+  overflow: hidden;
+}
+
+.moderation-info {
+  width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.moderation-card .card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.moderation-card .card-top h3 {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.moderation-card .card-subtitle,
+.moderation-card .small-meta,
+.rejection-box,
+.servico-mini-desc {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.moderation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-input-wrap input {
+  width: 100%;
+  padding-right: 2.75rem;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.password-toggle-btn:hover {
+  color: var(--text);
+  background: var(--surface-tint);
+}
+/* === FIX MOBILE MODERACAO E PASSWORD INPUT (END) === */

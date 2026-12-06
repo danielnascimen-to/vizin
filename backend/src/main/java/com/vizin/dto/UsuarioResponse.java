@@ -12,16 +12,22 @@ public record UsuarioResponse(
         String email,
         LocalDate dataNascimento,
         Role role,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        boolean adminPrincipal
 ) {
     public static UsuarioResponse fromEntity(Usuario u) {
+        return fromEntity(u, false);
+    }
+
+    public static UsuarioResponse fromEntity(Usuario u, boolean adminPrincipal) {
         return new UsuarioResponse(
                 u.getId(),
                 u.getNome(),
                 u.getEmail(),
                 u.getDataNascimento(),
                 u.getRole(),
-                u.getCriadoEm()
+                u.getCriadoEm(),
+                adminPrincipal
         );
     }
 }

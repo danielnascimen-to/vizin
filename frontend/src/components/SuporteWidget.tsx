@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useToast } from '../context/useToast';
 import { api, getErrorMessage } from '../services/api';
 
 interface FaqItem {
@@ -58,6 +59,7 @@ interface SuporteWidgetProps {
 
 export function SuporteWidget({ open, onToggle, onClose }: SuporteWidgetProps) {
   const { user } = useAuth();
+  const toast = useToast();
   const [aba, setAba] = useState<'faq' | 'contato'>('faq');
   const [historico, setHistorico] = useState<Array<{ autor: 'bot' | 'user'; texto: string }>>([
     {
@@ -102,10 +104,14 @@ export function SuporteWidget({ open, onToggle, onClose }: SuporteWidgetProps) {
         assunto,
         mensagem: mensagem.trim()
       });
-      setSucesso('Mensagem enviada! Nossa equipe recebeu seu contato e responderá por e-mail.');
+      const okMsg = 'Mensagem enviada! Nossa equipe recebeu seu contato e responderá por e-mail.';
+      setSucesso(okMsg);
+      toast.success(okMsg);
       setMensagem('');
     } catch (err) {
-      setErro(getErrorMessage(err));
+      const errMsg = getErrorMessage(err);
+      setErro(errMsg);
+      toast.error(errMsg);
     } finally {
       setEnviando(false);
     }

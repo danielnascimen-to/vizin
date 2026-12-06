@@ -4,7 +4,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record CursoRequest(
@@ -31,10 +30,6 @@ public record CursoRequest(
 
         @NotBlank(message = "O link de acesso é obrigatório.")
         @Size(max = 255, message = "O link de acesso deve ter no máximo 255 caracteres.")
-        @Pattern(
-                regexp = "^https?://[^\\s]+$",
-                message = "O link de acesso deve ser uma URL válida iniciada por http:// ou https://."
-        )
         String linkAcesso
 ) {
 }

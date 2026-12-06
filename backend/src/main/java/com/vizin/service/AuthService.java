@@ -13,6 +13,7 @@ import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.TokenJwtService;
 import com.vizin.security.UsuarioPrincipal;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenJwtService tokenJwtService;
     private final ContextoAutenticacao contextoAutenticacao;
+
+    @Value("${app.admin.email:}")
+    private String adminPrincipalEmail;
 
     public AuthService(
             UsuarioRepository usuarioRepository,
@@ -68,7 +72,7 @@ public class AuthService {
         return AuthResponse.bearer(
                 token,
                 tokenJwtService.getExpirationMs(),
-                UsuarioResponse.fromEntity(salvo)
+                UsuarioResponse.fromEntity(salvo, isAdminPrincipal(salvo))
         );
     }
 
@@ -87,7 +91,7 @@ public class AuthService {
         return AuthResponse.bearer(
                 token,
                 tokenJwtService.getExpirationMs(),
-                UsuarioResponse.fromEntity(usuario)
+                UsuarioResponse.fromEntity(usuario, isAdminPrincipal(usuario))
         );
     }
 
@@ -99,7 +103,13 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findById(principal.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
 
-        return UsuarioResponse.fromEntity(usuario);
+        return UsuarioResponse.fromEntity(usuario, isAdminPrincipal(usuario));
+    }
+
+    private boolean isAdminPrincipal(Usuario u) {
+        if (u == null || u.getEmail() == null) return false;
+        if (adminPrincipalEmail == null || adminPrincipalEmail.isBlank()) return false;
+        return u.getEmail().trim().equalsIgnoreCase(adminPrincipalEmail.trim());
     }
 
     private void validarMaioridade(LocalDate dataNascimento) {

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useToast } from '../context/useToast';
 import { api, getErrorMessage } from '../services/api';
 import type { Servico } from '../types/api';
 
@@ -25,6 +26,7 @@ export function DenunciaServicoModal({
   const [motivo, setMotivo] = useState(MOTIVOS_DENUNCIA[0]);
   const [detalhes, setDetalhes] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const toast = useToast();
   const [erro, setErro] = useState('');
 
   if (!servico) return null;
@@ -44,7 +46,9 @@ export function DenunciaServicoModal({
       onSuccess?.(`Denúncia sobre "${servico.titulo}" enviada para a moderação.`);
       onClose();
     } catch (err) {
-      setErro(getErrorMessage(err));
+      const errMsg = getErrorMessage(err);
+      setErro(errMsg);
+      toast.error(errMsg);
     } finally {
       setEnviando(false);
     }

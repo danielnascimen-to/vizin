@@ -5,6 +5,10 @@ interface ConfirmModalProps {
   title: string;
   message: string;
   detail?: string;
+  inputLabel?: string;
+  inputPlaceholder?: string;
+  inputValue?: string;
+  onInputChange?: (value: string) => void;
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -18,6 +22,10 @@ export function ConfirmModal({
   title,
   message,
   detail,
+  inputLabel,
+  inputPlaceholder,
+  inputValue,
+  onInputChange,
   confirmLabel = 'Sim',
   cancelLabel = 'Não',
   danger = false,
@@ -64,6 +72,19 @@ export function ConfirmModal({
 
         <p className="confirm-modal-message">{message}</p>
         {detail && <p className="small-meta confirm-modal-detail">{detail}</p>}
+
+        {onInputChange && (
+          <label className="form-stack" style={{ marginTop: '0.65rem' }}>
+            <span className="small-meta">{inputLabel || 'Motivo / Observação (opcional)'}</span>
+            <textarea
+              rows={2}
+              maxLength={400}
+              placeholder={inputPlaceholder || 'Explique o motivo para o Admin Master (opcional)...'}
+              value={inputValue || ''}
+              onChange={(e) => onInputChange(e.target.value)}
+            />
+          </label>
+        )}
 
         <div className="confirm-modal-actions">
           <button
