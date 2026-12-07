@@ -410,6 +410,41 @@ class VizinApiIntegrationTest {
                 .andExpect(jsonPath("$.longitude").value(-43.1098));
     }
 
+
+    @Test
+    void deveBloquearAdminComumDeAlterarRolesEDevolver400E415Corretamente() throws Exception {
+        String masterToken = logar("master@vizin.org", "MasterForte@123").get("accessToken").asText();
+
+        JsonNode secReg = registrarUsuario("Admin Sec Role", "sec.role@vizin.org", "SenhaForte@123");
+        long secId = secReg.get("usuario").get("id").asLong();
+        mockMvc.perform(patch("/api/admin/usuarios/" + secId + "/role")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ROLE_ADMIN"))))
+                .andExpect(status().isOk());
+        String secToken = logar("sec.role@vizin.org", "SenhaForte@123").get("accessToken").asText();
+
+        JsonNode alvoReg = registrarUsuario("Alvo Equipe", "alvo.role@vizin.org", "SenhaForte@123");
+        long alvoId = alvoReg.get("usuario").get("id").asLong();
+
+        // Admin comum NÃO pode promover outra conta @vizin.org
+        mockMvc.perform(patch("/api/admin/usuarios/" + alvoId + "/role")
+                        .header("Authorization", "Bearer " + secToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ROLE_ADMIN"))))
+                .andExpect(status().isForbidden());
+
+        // M14: parâmetro obrigatório ausente -> 400 (não 500)
+        mockMvc.perform(get("/api/avaliacoes/resumos"))
+                .andExpect(status().isBadRequest());
+
+        // M14: Content-Type inválido -> 415 (não 500)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("texto puro"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
     private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

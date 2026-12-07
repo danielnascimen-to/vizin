@@ -21,6 +21,8 @@ import com.vizin.util.PageUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,9 @@ import java.util.regex.Pattern;
 
 @Service
 public class EmpreendedorService {
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "id", "nome", "nomeNegocio", "ramoAtuacao", "localizacao", "tipoAtendimento", "status", "criadoEm"
@@ -295,6 +300,7 @@ public class EmpreendedorService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
 
         solicitacaoExclusaoNegocioRepository.desvincularPorEmpreendedorId(id);
+        limparAvaliacoesOrfasDoEmpreendedor(empreendedor.getId());
         repository.delete(empreendedor);
         notificacaoService.marcarLidasPorReferencia("moderacao", "empreendedores", id);
     }
@@ -414,5 +420,23 @@ public class EmpreendedorService {
             return null;
         }
         return valor.trim();
+    }
+
+    private void limparAvaliacoesOrfasDoEmpreendedor(Long empreendedorId) {
+        if (entityManager == null || empreendedorId == null) {
+            return;
+        }
+        entityManager.createNativeQuery(
+                        "UPDATE solicitacoes_exclusao_avaliacao SET avaliacao_id = NULL " +
+                                "WHERE (tipo_alvo = 'EMPREENDEDOR' AND alvo_id = :eid) " +
+                                "OR (tipo_alvo = 'SERVICO' AND alvo_id IN (SELECT id FROM servicos WHERE empreendedor_id = :eid))")
+                .setParameter("eid", empreendedorId)
+                .executeUpdate();
+        entityManager.createNativeQuery(
+                        "DELETE FROM avaliacoes " +
+                                "WHERE (tipo_alvo = 'EMPREENDEDOR' AND alvo_id = :eid) " +
+                                "OR (tipo_alvo = 'SERVICO' AND alvo_id IN (SELECT id FROM servicos WHERE empreendedor_id = :eid))")
+                .setParameter("eid", empreendedorId)
+                .executeUpdate();
     }
 }

@@ -5,7 +5,10 @@ import com.vizin.model.RefreshToken;
 import com.vizin.model.Usuario;
 import com.vizin.repository.RefreshTokenRepository;
 import com.vizin.repository.UsuarioRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +23,8 @@ import java.util.HexFormat;
 
 @Service
 public class RefreshTokenService {
+
+    private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
 
     public record RotacaoResultado(Usuario usuario, String novoRefreshToken) {
     }
@@ -62,7 +67,7 @@ public class RefreshTokenService {
                 .orElseThrow(() -> new CredenciaisInvalidasException("Sessão expirada ou revogada. Faça login novamente."));
 
         if (atual.isRevogado()) {
-            // Reuso de refresh token revogado: derruba todas as sessões do usuário por segurança
+            // Reuso de refresh token já revogado: derruba todas as sessões do usuário por segurança
             refreshTokenRepository.revogarTodosPorUsuarioId(atual.getUsuarioId());
             usuarioRepository.findById(atual.getUsuarioId()).ifPresent(u -> {
                 u.incrementarTokenVersion();
@@ -72,8 +77,7 @@ public class RefreshTokenService {
         }
 
         if (atual.getExpiraEm().isBefore(LocalDateTime.now())) {
-            atual.setRevogado(true);
-            refreshTokenRepository.save(atual);
+            refreshTokenRepository.revogarAtomicamenteSeAtivo(atual.getId());
             throw new CredenciaisInvalidasException("Sessão expirada. Faça login novamente.");
         }
 
@@ -81,8 +85,11 @@ public class RefreshTokenService {
                 .filter(Usuario::isAtivo)
                 .orElseThrow(() -> new CredenciaisInvalidasException("Conta inativa ou removida."));
 
-        atual.setRevogado(true);
-        refreshTokenRepository.save(atual);
+        // M15: revogação condicional atômica evita emitir dois tokens em chamadas concorrentes
+        int atualizados = refreshTokenRepository.revogarAtomicamenteSeAtivo(atual.getId());
+        if (atualizados == 0) {
+            throw new CredenciaisInvalidasException("Sessão já renovada em outra requisição. Tente novamente.");
+        }
 
         String novoRefreshToken = emitir(usuario);
         return new RotacaoResultado(usuario, novoRefreshToken);
@@ -95,8 +102,7 @@ public class RefreshTokenService {
         }
         refreshTokenRepository.findByTokenHash(sha256Hex(rawToken.trim())).ifPresent(token -> {
             if (!token.isRevogado()) {
-                token.setRevogado(true);
-                refreshTokenRepository.save(token);
+                refreshTokenRepository.revogarAtomicamenteSeAtivo(token.getId());
             }
         });
     }
@@ -105,6 +111,17 @@ public class RefreshTokenService {
     public void revogarTodasSessoesDoUsuario(Long usuarioId) {
         if (usuarioId != null) {
             refreshTokenRepository.revogarTodosPorUsuarioId(usuarioId);
+        }
+    }
+
+    @Scheduled(cron = "0 0 4 * * *")
+    @Transactional
+    public void limparTokensAntigos() {
+        LocalDateTime agora = LocalDateTime.now();
+        // Mantém tokens revogados por 24h para preservação da janela de detecção de reuso
+        int removidos = refreshTokenRepository.limparExpiradosOuRevogadosAntigos(agora, agora.minusHours(24));
+        if (removidos > 0) {
+            log.info("Limpeza agendada removeu {} refresh tokens expirados/revogados antigos.", removidos);
         }
     }
 

@@ -70,6 +70,15 @@ public class UsuarioAdminService {
         UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
 
+        Usuario solicitante = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
+
+        if (!isAdminPrincipal(solicitante)) {
+            throw new AcessoNegadoException(
+                    "Apenas o administrador principal pode promover ou rebaixar administradores."
+            );
+        }
+
         if (principal.getId().equals(id)) {
             throw new ConflitoException("Você não pode alterar o próprio perfil de administrador.");
         }
@@ -138,6 +147,20 @@ public class UsuarioAdminService {
         if (isAdminPrincipal(alvo)) {
             throw new AcessoNegadoException("O administrador principal não pode ser excluído.");
         }
+
+        // M12: limpa avaliações polimórficas órfãs dos negócios e serviços pertencentes a este usuário
+        entityManager.createNativeQuery(
+                        "UPDATE solicitacoes_exclusao_avaliacao SET avaliacao_id = NULL " +
+                                "WHERE (tipo_alvo = 'EMPREENDEDOR' AND alvo_id IN (SELECT id FROM empreendedores WHERE usuario_id = :uid)) " +
+                                "OR (tipo_alvo = 'SERVICO' AND alvo_id IN (SELECT s.id FROM servicos s INNER JOIN empreendedores e ON e.id = s.empreendedor_id WHERE e.usuario_id = :uid))")
+                .setParameter("uid", id)
+                .executeUpdate();
+        entityManager.createNativeQuery(
+                        "DELETE FROM avaliacoes " +
+                                "WHERE (tipo_alvo = 'EMPREENDEDOR' AND alvo_id IN (SELECT id FROM empreendedores WHERE usuario_id = :uid)) " +
+                                "OR (tipo_alvo = 'SERVICO' AND alvo_id IN (SELECT s.id FROM servicos s INNER JOIN empreendedores e ON e.id = s.empreendedor_id WHERE e.usuario_id = :uid))")
+                .setParameter("uid", id)
+                .executeUpdate();
 
         // Limpa vínculos com segurança antes da exclusão definitiva
         entityManager.createNativeQuery(

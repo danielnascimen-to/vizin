@@ -840,25 +840,26 @@ export function PainelUsuariosAdmin({
                           <span className="self-tag">Admin principal</span>
                         ) : (
                           <>
-                            {ehAdmin ? (
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                disabled={processandoId === u.id}
-                                onClick={() => solicitarAlterarRole(u)}
-                              >
-                                Rebaixar para Usuário
-                              </button>
-                            ) : podePromover ? (
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={processandoId === u.id}
-                                onClick={() => solicitarAlterarRole(u)}
-                              >
-                                Promover a Admin
-                              </button>
-                            ) : null}
+                            {isAdminPrincipal &&
+                              (ehAdmin ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  disabled={processandoId === u.id}
+                                  onClick={() => solicitarAlterarRole(u)}
+                                >
+                                  Rebaixar para Usuário
+                                </button>
+                              ) : podePromover ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  disabled={processandoId === u.id}
+                                  onClick={() => solicitarAlterarRole(u)}
+                                >
+                                  Promover a Admin
+                                </button>
+                              ) : null)}
 
                             {isAdminPrincipal ? (
                               <button

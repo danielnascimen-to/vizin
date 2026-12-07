@@ -11,11 +11,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -36,10 +44,21 @@ public class GlobalExceptionHandler {
                 .body(Map.of("erro", "Falha na validação dos campos.", "campos", campos));
     }
 
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<?> handleTipoInvalido(MethodArgumentTypeMismatchException ex) {
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<?> handleParametroObrigatorioAusente(MissingServletRequestParameterException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("erro", "Parâmetro inválido na URL."));
+                .body(Map.of("erro", "Parâmetro obrigatório ausente: " + ex.getParameterName() + "."));
+    }
+
+    @ExceptionHandler({
+            MethodArgumentTypeMismatchException.class,
+            MissingPathVariableException.class,
+            MissingRequestHeaderException.class,
+            ServletRequestBindingException.class
+    })
+    public ResponseEntity<?> handleParametroInvalido(Exception ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("erro", "Parâmetro ou cabeçalho inválido na requisição."));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -54,8 +73,27 @@ public class GlobalExceptionHandler {
                 .body(Map.of("erro", "Método HTTP não permitido para esta rota."));
     }
 
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<?> handleMediaTypeNaoSuportado(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(Map.of("erro", "Tipo de conteúdo (Content-Type) não suportado. Utilize application/json."));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<?> handleMediaTypeNaoAceito(HttpMediaTypeNotAcceptableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE)
+                .body(Map.of("erro", "Formato de resposta solicitado não suportado."));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<?> handlePayloadMuitoGrande(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("erro", "O tamanho da requisição excede o limite máximo permitido."));
+    }
+
     @ExceptionHandler(CredenciaisInvalidasException.class)
     public ResponseEntity<?> handleCredenciaisInvalidas(CredenciaisInvalidasException ex) {
+        log.warn("Falha de autenticação (401): {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("erro", ex.getMessage()));
     }
@@ -65,6 +103,7 @@ public class GlobalExceptionHandler {
         String mensagem = ex instanceof AcessoNegadoException
                 ? ex.getMessage()
                 : "Você não tem permissão para executar esta ação.";
+        log.warn("Acesso negado (403): {}", mensagem);
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("erro", mensagem));
     }
@@ -83,12 +122,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConflitoException.class)
     public ResponseEntity<?> handleConflito(ConflitoException ex) {
+        log.warn("Conflito de estado (409): {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("erro", ex.getMessage()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<?> handleIntegridade(DataIntegrityViolationException ex) {
+        log.warn("Violação de integridade (409): {}", ex.getMostSpecificCause().getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("erro", "Dados inválidos ou duplicados (verifique e-mail ou relacionamentos)."));
     }
@@ -97,6 +138,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<?> handleArgumento(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of("erro", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ErrorResponseException.class)
+    public ResponseEntity<?> handleErrorResponse(ErrorResponseException ex) {
+        int status = ex.getStatusCode().value();
+        String msg = status >= 500
+                ? "Erro interno no servidor."
+                : "Não foi possível processar a requisição (" + status + ").";
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("erro", msg));
     }
 
     @ExceptionHandler(Exception.class)

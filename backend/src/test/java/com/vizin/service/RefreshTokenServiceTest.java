@@ -78,6 +78,26 @@ class RefreshTokenServiceTest {
         verify(usuarioRepository).save(usuario);
     }
 
+
+    @Test
+    void naoDeveEmitirNovoTokenSeRotacaoConcorrenteJaConsumiu() {
+        Usuario usuario = criarUsuario(20L, "race@exemplo.com", 1);
+        RefreshToken ativo = new RefreshToken();
+        ReflectionTestUtils.setField(ativo, "id", 99L);
+        ativo.setUsuarioId(20L);
+        ativo.setTokenHash("hash-ativo");
+        ativo.setRevogado(false);
+        ativo.setExpiraEm(LocalDateTime.now().plusDays(3));
+
+        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.of(ativo));
+        when(usuarioRepository.findById(20L)).thenReturn(Optional.of(usuario));
+        when(refreshTokenRepository.revogarAtomicamenteSeAtivo(99L)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.rotacionar("token-concorrente"))
+                .isInstanceOf(CredenciaisInvalidasException.class)
+                .hasMessageContaining("outra requisição");
+    }
+
     private Usuario criarUsuario(Long id, String email, int tokenVersion) {
         Usuario u = new Usuario();
         ReflectionTestUtils.setField(u, "id", id);

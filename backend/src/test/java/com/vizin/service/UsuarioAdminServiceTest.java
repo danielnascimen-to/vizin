@@ -48,14 +48,16 @@ class UsuarioAdminServiceTest {
     }
 
     @Test
-    void naoDevePermitirRebaixarAdminPrincipal() {
-        Usuario outroAdmin = criarUsuario(2L, "sec@vizin.org", Role.ROLE_ADMIN, 1, false);
-        Usuario master = criarUsuario(1L, "master@vizin.org", Role.ROLE_ADMIN, 1, true);
-
-        usuarioLogado = new UsuarioPrincipal(outroAdmin);
-        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(master));
+    void naoDevePermitirAdminComumPromoverOuRebaixarContas() {
+        Usuario adminComum = criarUsuario(2L, "sec@vizin.org", Role.ROLE_ADMIN, 1, false);
+        usuarioLogado = new UsuarioPrincipal(adminComum);
+        when(usuarioRepository.findById(2L)).thenReturn(Optional.of(adminComum));
 
         assertThatThrownBy(() -> service.alterarRole(1L, new AlterarRoleUsuarioRequest(Role.ROLE_USER)))
+                .isInstanceOf(AcessoNegadoException.class)
+                .hasMessageContaining("administrador principal");
+
+        assertThatThrownBy(() -> service.alterarRole(4L, new AlterarRoleUsuarioRequest(Role.ROLE_ADMIN)))
                 .isInstanceOf(AcessoNegadoException.class)
                 .hasMessageContaining("administrador principal");
     }
@@ -66,6 +68,7 @@ class UsuarioAdminServiceTest {
         Usuario comum = criarUsuario(3L, "cliente@gmail.com", Role.ROLE_USER, 1, false);
 
         usuarioLogado = new UsuarioPrincipal(master);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(master));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(comum));
 
         assertThatThrownBy(() -> service.alterarRole(3L, new AlterarRoleUsuarioRequest(Role.ROLE_ADMIN)))
@@ -78,6 +81,7 @@ class UsuarioAdminServiceTest {
         Usuario elegivel = criarUsuario(4L, "moderador@vizin.org", Role.ROLE_USER, 1, false);
 
         usuarioLogado = new UsuarioPrincipal(master);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(master));
         when(usuarioRepository.findById(4L)).thenReturn(Optional.of(elegivel));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 

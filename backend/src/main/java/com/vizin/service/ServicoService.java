@@ -10,7 +10,9 @@ import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Empreendedor;
 import com.vizin.model.Servico;
+import com.vizin.repository.AvaliacaoRepository;
 import com.vizin.repository.DenunciaServicoRepository;
+import com.vizin.repository.SolicitacaoExclusaoAvaliacaoRepository;
 import com.vizin.repository.EmpreendedorRepository;
 import com.vizin.repository.ServicoRepository;
 import com.vizin.repository.UsuarioRepository;
@@ -44,6 +46,8 @@ public class ServicoService {
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
     private final DenunciaServicoRepository denunciaServicoRepository;
+    private final AvaliacaoRepository avaliacaoRepository;
+    private final SolicitacaoExclusaoAvaliacaoRepository solicitacaoExclusaoAvaliacaoRepository;
 
     public ServicoService(
             ServicoRepository servicoRepository,
@@ -52,7 +56,9 @@ public class ServicoService {
             UsuarioAdminService usuarioAdminService,
             ContextoAutenticacao contextoAutenticacao,
             NotificacaoService notificacaoService,
-            DenunciaServicoRepository denunciaServicoRepository
+            DenunciaServicoRepository denunciaServicoRepository,
+            AvaliacaoRepository avaliacaoRepository,
+            SolicitacaoExclusaoAvaliacaoRepository solicitacaoExclusaoAvaliacaoRepository
     ) {
         this.servicoRepository = servicoRepository;
         this.empreendedorRepository = empreendedorRepository;
@@ -61,6 +67,8 @@ public class ServicoService {
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
         this.denunciaServicoRepository = denunciaServicoRepository;
+        this.avaliacaoRepository = avaliacaoRepository;
+        this.solicitacaoExclusaoAvaliacaoRepository = solicitacaoExclusaoAvaliacaoRepository;
     }
 
     @Transactional(readOnly = true)
@@ -169,6 +177,8 @@ public class ServicoService {
                 nomeNegocio,
                 empId
         );
+        solicitacaoExclusaoAvaliacaoRepository.desvincularPorAlvo("SERVICO", servico.getId());
+        avaliacaoRepository.deleteByTipoAlvoAndAlvoId("SERVICO", servico.getId());
         servicoRepository.deleteById(servico.getId());
         notificacaoService.marcarLidasPorReferencia("servicos", null, servico.getId());
 

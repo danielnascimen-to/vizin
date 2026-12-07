@@ -33,4 +33,8 @@ public interface SolicitacaoExclusaoAvaliacaoRepository extends JpaRepository<So
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE SolicitacaoExclusaoAvaliacao s SET s.avaliacaoId = NULL WHERE s.avaliacaoId = :avaliacaoId")
     int desvincularPorAvaliacaoId(@Param("avaliacaoId") Long avaliacaoId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE SolicitacaoExclusaoAvaliacao s SET s.avaliacaoId = NULL WHERE s.tipoAlvo = :tipoAlvo AND s.alvoId = :alvoId")
+    int desvincularPorAlvo(@Param("tipoAlvo") String tipoAlvo, @Param("alvoId") Long alvoId);
 }
