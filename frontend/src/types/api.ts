@@ -45,6 +45,10 @@ export interface Empreendedor {
   motivoRejeicao: string | null;
   usuarioId: number | null;
   criadoEm: string;
+  enderecoCompleto?: string | null;
+  exibirEnderecoCompleto?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface EmpreendedorPayload {
@@ -58,6 +62,10 @@ export interface EmpreendedorPayload {
   instagram: string | null;
   sitePortfolio: string | null;
   imagemUrl: string | null;
+  enderecoCompleto?: string | null;
+  exibirEnderecoCompleto?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface Servico {

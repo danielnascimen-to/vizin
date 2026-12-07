@@ -118,6 +118,14 @@ public class NotificacaoService {
         repository.limparDoUsuario(principal.getId());
     }
 
+    @Transactional
+    public void marcarLidasPorReferencia(String targetTab, String targetSecao, Long referenciaId) {
+        if (targetTab == null || targetTab.isBlank() || referenciaId == null) {
+            return;
+        }
+        repository.marcarLidasPorReferencia(targetTab, targetSecao, referenciaId);
+    }
+
     private String limitar(String texto, int max) {
         if (texto == null) return "";
         String limpo = texto.trim();

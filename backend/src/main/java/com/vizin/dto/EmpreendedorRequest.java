@@ -1,6 +1,8 @@
 package com.vizin.dto;
 
 import com.vizin.enums.TipoAtendimento;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -40,6 +42,19 @@ public record EmpreendedorRequest(
         String sitePortfolio,
 
         @Size(max = 600000, message = "A imagem excede o tamanho máximo permitido.")
-        String imagemUrl
+        String imagemUrl,
+
+        @Size(max = 220, message = "O endereço completo deve ter no máximo 220 caracteres.")
+        String enderecoCompleto,
+
+        Boolean exibirEnderecoCompleto,
+
+        @DecimalMin(value = "-90.0", message = "Latitude inválida.")
+        @DecimalMax(value = "90.0", message = "Latitude inválida.")
+        Double latitude,
+
+        @DecimalMin(value = "-180.0", message = "Longitude inválida.")
+        @DecimalMax(value = "180.0", message = "Longitude inválida.")
+        Double longitude
 ) {
 }

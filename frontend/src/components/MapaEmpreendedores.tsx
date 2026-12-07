@@ -146,7 +146,7 @@ export function MapaEmpreendedores({
 
       const icon = L.divIcon({
         className: 'vizin-map-pin-wrap',
-        html: `<div class="vizin-map-pin ${isSelected ? 'active' : ''}">${count}</div>`,
+        html: `<div class="vizin-map-pin ${cluster.temEnderecoExato ? 'exact' : ''} ${isSelected ? 'active' : ''}">${count}</div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17]
       });
@@ -240,8 +240,7 @@ export function MapaEmpreendedores({
         <div>
           <h2>Mapa de Niterói e Região</h2>
           <p className="small-meta">
-            Os pinos indicam o centro aproximado do bairro para preservar a privacidade dos
-            empreendedores. Clique em um pino para ver os negócios da região.
+            Negócios com endereço completo ativado aparecem no pino exato da rua; os demais usam o centro aproximado do bairro para privacidade. Clique em um pino para ver detalhes.
           </p>
         </div>
         <span className="badge badge-approved">
@@ -352,7 +351,7 @@ export function MapaEmpreendedores({
           </div>
 
           <div className="map-cluster-list">
-            {clusterAtivo.itens.map(({ empreendedor: emp, distanciaKm }) => {
+            {clusterAtivo.itens.map(({ empreendedor: emp, distanciaKm, enderecoExato, enderecoExibido }) => {
               const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
               return (
                 <div key={emp.id} className="map-cluster-item">
@@ -368,6 +367,11 @@ export function MapaEmpreendedores({
                       {emp.ramoAtuacao} • {formatTipoAtendimento(emp.tipoAtendimento)}
                       {distanciaKm !== null ? ` • ~${formatarDistancia(distanciaKm)}` : ''}
                     </p>
+                    {enderecoExato && (
+                      <p className="small-meta">
+                        <strong>Endereço:</strong> {enderecoExibido}
+                      </p>
+                    )}
                   </div>
                   <div className="map-cluster-item-actions">
                     <button

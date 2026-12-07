@@ -33,14 +33,23 @@ export function buildPhoneLink(telefone?: string | null): string | null {
 
 export function buildGoogleMapsUrl(
   localizacao?: string | null,
-  tipoAtendimento?: TipoAtendimento | string | null
+  tipoAtendimento?: TipoAtendimento | string | null,
+  enderecoCompleto?: string | null,
+  exibirEnderecoCompleto?: boolean | null
 ): string | null {
+  const rua = exibirEnderecoCompleto && enderecoCompleto ? String(enderecoCompleto).trim() : '';
+  const bairro = String(localizacao || '').trim();
+
+  if (rua) {
+    const query = bairro ? `${rua}, ${bairro}` : rua;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
   if (tipoAtendimento !== 'PRESENCIAL' && tipoAtendimento !== 'HIBRIDO') {
     return null;
   }
-  const endereco = String(localizacao || '').trim();
-  if (!endereco) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`;
+  if (!bairro) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(bairro)}`;
 }
 
 export function buildWhatsAppUrl(

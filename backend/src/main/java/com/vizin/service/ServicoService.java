@@ -170,6 +170,7 @@ public class ServicoService {
                 empId
         );
         servicoRepository.deleteById(servico.getId());
+        notificacaoService.marcarLidasPorReferencia("servicos", null, servico.getId());
 
         contextoAutenticacao.obterUsuarioLogado().ifPresent(principal -> {
             if (principal.isAdmin() && donoId != null && !donoId.equals(principal.getId())) {

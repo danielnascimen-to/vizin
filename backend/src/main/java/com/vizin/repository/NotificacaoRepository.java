@@ -25,13 +25,28 @@ public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> 
             """)
     List<Notificacao> listarParaAdmin(@Param("usuarioId") Long usuarioId, Pageable pageable);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Notificacao n SET n.lida = true WHERE n.lida = false AND n.usuarioId = :usuarioId")
     int marcarTodasUsuarioComoLidas(@Param("usuarioId") Long usuarioId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Notificacao n SET n.lida = true WHERE n.lida = false AND (n.paraAdmin = true OR n.usuarioId = :usuarioId)")
     int marcarTodasAdminComoLidas(@Param("usuarioId") Long usuarioId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Notificacao n
+            SET n.lida = true
+            WHERE n.lida = false
+              AND n.targetTab = :targetTab
+              AND ((:targetSecao IS NULL AND n.targetSecao IS NULL) OR n.targetSecao = :targetSecao)
+              AND n.referenciaId = :referenciaId
+            """)
+    int marcarLidasPorReferencia(
+            @Param("targetTab") String targetTab,
+            @Param("targetSecao") String targetSecao,
+            @Param("referenciaId") Long referenciaId
+    );
 
     @Modifying
     @Query("DELETE FROM Notificacao n WHERE n.usuarioId = :usuarioId")

@@ -476,7 +476,8 @@ export function MuralEmpreendedores({
           <div className="card-grid">
             {listaExibida.map((emp) => {
               const telUrl = buildPhoneLink(emp.telefone);
-              const mapsUrl = buildGoogleMapsUrl(emp.localizacao, emp.tipoAtendimento);
+              const mapsUrl = buildGoogleMapsUrl(emp.localizacao, emp.tipoAtendimento, emp.enderecoCompleto, emp.exibirEnderecoCompleto);
+              const textoLocalizacao = emp.exibirEnderecoCompleto && emp.enderecoCompleto ? `${emp.enderecoCompleto} • ${emp.localizacao}` : emp.localizacao;
               const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
               const insta = buildInstagramLink(emp.instagram);
               const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
@@ -535,10 +536,10 @@ export function MuralEmpreendedores({
                               className="inline-link"
                               title="Abrir no Google Maps"
                             >
-                              {emp.localizacao} ↗
+                              {textoLocalizacao} ↗
                             </a>
                           ) : (
-                            emp.localizacao
+                            textoLocalizacao
                           )}
                         </dd>
                       </div>

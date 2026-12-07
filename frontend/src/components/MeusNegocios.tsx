@@ -29,6 +29,7 @@ import {
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
+import { geocodificarEndereco } from '../utils/geoHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
@@ -62,6 +63,10 @@ interface EmpreendedorFormState {
   telefone: string;
   email: string;
   localizacao: string;
+  enderecoCompleto: string;
+  exibirEnderecoCompleto: boolean;
+  latitude: number | null;
+  longitude: number | null;
   tipoAtendimento: TipoAtendimento;
   instagram: string;
   sitePortfolio: string;
@@ -83,6 +88,10 @@ const INITIAL_FORM: EmpreendedorFormState = {
   telefone: '',
   email: '',
   localizacao: 'Icaraí - Niterói/RJ',
+  enderecoCompleto: '',
+  exibirEnderecoCompleto: false,
+  latitude: null,
+  longitude: null,
   tipoAtendimento: 'PRESENCIAL',
   instagram: '',
   sitePortfolio: '',
@@ -122,6 +131,8 @@ export function MeusNegocios({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [processandoImagem, setProcessandoImagem] = useState(false);
+  const [geocodificando, setGeocodificando] = useState(false);
+  const [statusGeoMsg, setStatusGeoMsg] = useState('');
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
@@ -265,6 +276,10 @@ export function MeusNegocios({
       telefone: emp.telefone || '',
       email: emp.email || '',
       localizacao: emp.localizacao || 'Niterói/RJ',
+      enderecoCompleto: emp.enderecoCompleto || '',
+      exibirEnderecoCompleto: Boolean(emp.exibirEnderecoCompleto),
+      latitude: typeof emp.latitude === 'number' ? emp.latitude : null,
+      longitude: typeof emp.longitude === 'number' ? emp.longitude : null,
       tipoAtendimento: emp.tipoAtendimento || 'PRESENCIAL',
       instagram: emp.instagram || '',
       sitePortfolio: emp.sitePortfolio || '',
@@ -281,6 +296,7 @@ export function MeusNegocios({
   function cancelarEdicao() {
     setEditando(null);
     setForm(INITIAL_FORM);
+    setStatusGeoMsg('');
     setErro('');
     setCamposErro(null);
     if (fileInputRef.current) {
@@ -323,8 +339,30 @@ export function MeusNegocios({
     setSucesso('');
 
     try {
+      let latFinal = form.latitude;
+      let lngFinal = form.longitude;
+      const enderecoLimpo = form.enderecoCompleto.trim();
+
+      if (form.exibirEnderecoCompleto && !enderecoLimpo) {
+        setErro('Informe o endereço completo (rua e número) ou selecione a opção "Apenas bairro".');
+        setSaving(false);
+        return;
+      }
+
+      if (form.exibirEnderecoCompleto && enderecoLimpo && (latFinal === null || lngFinal === null)) {
+        const geo = await geocodificarEndereco(enderecoLimpo, form.localizacao);
+        if (geo) {
+          latFinal = geo.lat;
+          lngFinal = geo.lng;
+        }
+      }
+
       const payload: EmpreendedorPayload = {
         ...form,
+        enderecoCompleto: enderecoLimpo || null,
+        exibirEnderecoCompleto: form.exibirEnderecoCompleto,
+        latitude: form.exibirEnderecoCompleto ? latFinal : null,
+        longitude: form.exibirEnderecoCompleto ? lngFinal : null,
         instagram: form.instagram.trim() || null,
         sitePortfolio: normalizeUrlWithHttps(form.sitePortfolio),
         imagemUrl: normalizeUrlWithHttps(form.imagemUrl)
@@ -592,7 +630,7 @@ export function MeusNegocios({
               </span>
             </label>
             <label>
-              Localização / Área de atendimento
+              Bairro / Área de atendimento
               <AutocompleteInput
                 ariaLabel="Localização ou bairro em Niterói e região"
                 placeholder="Clique para escolher bairro de Niterói e região ou digite..."
@@ -601,12 +639,105 @@ export function MeusNegocios({
                   dados.content.map((e) => e.localizacao),
                   LOCALIZACOES_NITEROI_REGIAO
                 )}
-                onChange={(val) => setForm((prev) => ({ ...prev, localizacao: val }))}
+                onChange={(val) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    localizacao: val,
+                    latitude: prev.exibirEnderecoCompleto ? null : prev.latitude,
+                    longitude: prev.exibirEnderecoCompleto ? null : prev.longitude
+                  }))
+                }
               />
-              <span className="field-hint">
-                Privacidade: se trabalha de casa, informe apenas bairro e cidade (não informe rua ou número residencial).
-              </span>
             </label>
+
+            <div className="address-visibility-box">
+              <strong>Exibição no Mural e no Mapa</strong>
+              <span className="field-hint">
+                Escolha se os clientes verão apenas o bairro (mais privacidade) ou seu endereço completo com pino exato no mapa.
+              </span>
+              <div className="mode-switch address-mode-switch">
+                <button
+                  type="button"
+                  className={!form.exibirEnderecoCompleto ? 'active' : ''}
+                  onClick={() => {
+                    setForm((prev) => ({ ...prev, exibirEnderecoCompleto: false }));
+                    setStatusGeoMsg('');
+                  }}
+                >
+                  Apenas bairro
+                </button>
+                <button
+                  type="button"
+                  className={form.exibirEnderecoCompleto ? 'active' : ''}
+                  onClick={() => setForm((prev) => ({ ...prev, exibirEnderecoCompleto: true }))}
+                >
+                  Endereço completo
+                </button>
+              </div>
+
+              {form.exibirEnderecoCompleto && (
+                <div className="form-stack" style={{ marginTop: '0.65rem' }}>
+                  <label>
+                    Endereço completo (rua, número, complemento)
+                    <input
+                      type="text"
+                      required
+                      maxLength={220}
+                      value={form.enderecoCompleto}
+                      onChange={(e) => {
+                        setForm((prev) => ({
+                          ...prev,
+                          enderecoCompleto: e.target.value,
+                          latitude: null,
+                          longitude: null
+                        }));
+                        setStatusGeoMsg('');
+                      }}
+                      placeholder="Ex: Rua Moreira César, 250 - Loja 4"
+                    />
+                  </label>
+                  <div className="address-geo-row">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={geocodificando || !form.enderecoCompleto.trim()}
+                      onClick={async () => {
+                        setGeocodificando(true);
+                        setStatusGeoMsg('');
+                        try {
+                          const res = await geocodificarEndereco(
+                            form.enderecoCompleto,
+                            form.localizacao
+                          );
+                          if (res) {
+                            setForm((prev) => ({
+                              ...prev,
+                              latitude: res.lat,
+                              longitude: res.lng
+                            }));
+                            setStatusGeoMsg(`Pino exato encontrado no mapa (${res.lat.toFixed(4)}, ${res.lng.toFixed(4)}).`);
+                            toast.success('Endereço localizado no mapa!');
+                          } else {
+                            setStatusGeoMsg(
+                              'Não foi possível encontrar o número exato; o mapa usará o centro do bairro informado.'
+                            );
+                            toast.warning('Endereço não encontrado exatamente; usaremos o centro do bairro.');
+                          }
+                        } finally {
+                          setGeocodificando(false);
+                        }
+                      }}
+                    >
+                      {geocodificando ? 'Buscando no mapa...' : 'Localizar endereço no mapa'}
+                    </button>
+                    {form.latitude !== null && form.longitude !== null && (
+                      <span className="badge badge-approved">Pino exato pronto</span>
+                    )}
+                  </div>
+                  {statusGeoMsg && <span className="field-hint">{statusGeoMsg}</span>}
+                </div>
+              )}
+            </div>
             <label>
               Instagram (opcional)
               <input

@@ -104,6 +104,7 @@ public class DenunciaServicoService {
 
         denuncia.setStatus(statusNormalizado);
         DenunciaServico salva = denunciaRepository.save(denuncia);
+        notificacaoService.marcarLidasPorReferencia("moderacao", "denuncias", id);
         return DenunciaServicoResponse.fromEntity(salva);
     }
 }

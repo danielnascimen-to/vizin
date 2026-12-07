@@ -140,6 +140,7 @@ public class PerfilUsuarioService {
         sol.setStatus("PENDENTE");
 
         SolicitacaoAlteracaoEmail salva = solicitacaoRepository.save(sol);
+        notificacaoService.marcarLidasPorReferencia("usuarios", "emails", salva.getId());
 
         notificacaoService.notificarAdmins(
                 "ALERTA",

@@ -311,6 +311,7 @@ public class AvaliacaoService {
             );
         }
 
+        notificacaoService.marcarLidasPorReferencia("moderacao", "avaliacoes", sol.getId());
         return SolicitacaoExclusaoAvaliacaoResponse.fromEntity(sol);
     }
 

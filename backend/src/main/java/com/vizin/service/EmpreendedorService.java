@@ -244,6 +244,7 @@ public class EmpreendedorService {
         }
 
         Empreendedor salvo = repository.save(empreendedor);
+        notificacaoService.marcarLidasPorReferencia("moderacao", "empreendedores", salvo.getId());
         Long donoId = extrairDonoId(salvo);
         if (donoId != null) {
             if (salvo.getStatus() == StatusModeracao.APROVADO) {
@@ -295,6 +296,7 @@ public class EmpreendedorService {
 
         solicitacaoExclusaoNegocioRepository.desvincularPorEmpreendedorId(id);
         repository.delete(empreendedor);
+        notificacaoService.marcarLidasPorReferencia("moderacao", "empreendedores", id);
     }
 
     private EmpreendedorResponse toResponse(Empreendedor e) {
@@ -319,6 +321,27 @@ public class EmpreendedorService {
         entity.setTelefone(request.telefone().trim());
         entity.setEmail(emailNormalizado);
         entity.setLocalizacao(request.localizacao().trim());
+        boolean exibirEndereco = Boolean.TRUE.equals(request.exibirEnderecoCompleto());
+        String enderecoLimpo = (request.enderecoCompleto() == null || request.enderecoCompleto().isBlank())
+                ? null
+                : request.enderecoCompleto().trim();
+        if (exibirEndereco && enderecoLimpo == null) {
+            throw new IllegalArgumentException(
+                    "Informe o endereço completo (rua e número) ou selecione a opção de exibir apenas o bairro."
+            );
+        }
+        Double lat = request.latitude();
+        Double lng = request.longitude();
+        if ((lat == null) != (lng == null)) {
+            throw new IllegalArgumentException("Coordenadas geográficas incompletas.");
+        }
+        if (lat != null && (lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0)) {
+            throw new IllegalArgumentException("Coordenadas geográficas fora do intervalo válido.");
+        }
+        entity.setEnderecoCompleto(enderecoLimpo);
+        entity.setExibirEnderecoCompleto(exibirEndereco);
+        entity.setLatitude(enderecoLimpo != null ? lat : null);
+        entity.setLongitude(enderecoLimpo != null ? lng : null);
         entity.setTipoAtendimento(
                 request.tipoAtendimento() != null ? request.tipoAtendimento() : TipoAtendimento.PRESENCIAL
         );

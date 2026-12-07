@@ -172,6 +172,7 @@ public class ExclusaoNegocioService {
             );
         }
 
+        notificacaoService.marcarLidasPorReferencia("moderacao", "exclusoes_negocio", solicitacaoId);
         return SolicitacaoExclusaoNegocioResponse.fromEntity(sol);
     }
 }

@@ -80,6 +80,7 @@ public class SuporteService {
                 : novoStatus.trim().toUpperCase();
 
         msg.setStatus(statusNormalizado);
+        notificacaoService.marcarLidasPorReferencia("moderacao", "suporte", id);
         return SuporteResponse.fromEntity(repository.save(msg));
     }
 }

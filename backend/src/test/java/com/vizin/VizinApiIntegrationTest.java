@@ -320,6 +320,96 @@ class VizinApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+
+    @Test
+    void deveRespeitarPrivacidadeDeEnderecoEDarBaixaAutomaticaEmNotificacao() throws Exception {
+        String masterToken = logar("master@vizin.org", "MasterForte@123").get("accessToken").asText();
+        String donoToken = registrarUsuario("Dono Mapa V19", "dono.v19@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+
+        // 1. Negócio com endereço privado (exibirEnderecoCompleto = false)
+        MvcResult privadoRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("nome", "Dono Mapa V19"),
+                                Map.entry("nomeNegocio", "Ateliê Privado V19"),
+                                Map.entry("ramoAtuacao", "Artesanato"),
+                                Map.entry("telefone", "(21) 99888-1111"),
+                                Map.entry("email", "privado.v19@exemplo.com"),
+                                Map.entry("localizacao", "Icaraí - Niterói/RJ"),
+                                Map.entry("tipoAtendimento", "DOMICILIO"),
+                                Map.entry("enderecoCompleto", "Rua Privada, 100 - Apt 202"),
+                                Map.entry("exibirEnderecoCompleto", false),
+                                Map.entry("latitude", -22.9056),
+                                Map.entry("longitude", -43.1095)
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long privadoId = objectMapper.readTree(privadoRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Modera o negócio -> notificação do Master para este negócio deve ser marcada como lida automaticamente
+        mockMvc.perform(patch("/api/admin/empreendedores/" + privadoId + "/status")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "APROVADO"))))
+                .andExpect(status().isOk());
+
+        MvcResult notifsMaster = mockMvc.perform(get("/api/notificacoes")
+                        .header("Authorization", "Bearer " + masterToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        for (JsonNode n : objectMapper.readTree(notifsMaster.getResponse().getContentAsString())) {
+            if ("moderacao".equals(n.path("targetTab").asText())
+                    && "empreendedores".equals(n.path("targetSecao").asText())
+                    && n.path("referenciaId").asLong() == privadoId) {
+                assertThat(n.path("lida").asBoolean()).isTrue();
+            }
+        }
+
+        // Consulta pública (sem token) NÃO deve vazar endereço nem lat/lng quando exibirEnderecoCompleto = false
+        mockMvc.perform(get("/api/empreendedores/" + privadoId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exibirEnderecoCompleto").value(false))
+                .andExpect(jsonPath("$.enderecoCompleto").doesNotExist())
+                .andExpect(jsonPath("$.latitude").doesNotExist())
+                .andExpect(jsonPath("$.longitude").doesNotExist());
+
+        // 2. Negócio com endereço público (exibirEnderecoCompleto = true)
+        MvcResult publicoRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("nome", "Dono Mapa V19"),
+                                Map.entry("nomeNegocio", "Loja Aberta V19"),
+                                Map.entry("ramoAtuacao", "Comércio"),
+                                Map.entry("telefone", "(21) 99888-2222"),
+                                Map.entry("email", "privado.v19@exemplo.com"),
+                                Map.entry("localizacao", "Icaraí - Niterói/RJ"),
+                                Map.entry("tipoAtendimento", "PRESENCIAL"),
+                                Map.entry("enderecoCompleto", "Rua Moreira César, 250"),
+                                Map.entry("exibirEnderecoCompleto", true),
+                                Map.entry("latitude", -22.9061),
+                                Map.entry("longitude", -43.1098)
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long publicoId = objectMapper.readTree(publicoRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(patch("/api/admin/empreendedores/" + publicoId + "/status")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "APROVADO"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/empreendedores/" + publicoId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exibirEnderecoCompleto").value(true))
+                .andExpect(jsonPath("$.enderecoCompleto").value("Rua Moreira César, 250"))
+                .andExpect(jsonPath("$.latitude").value(-22.9061))
+                .andExpect(jsonPath("$.longitude").value(-43.1098));
+    }
+
     private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

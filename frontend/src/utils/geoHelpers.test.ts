@@ -75,4 +75,36 @@ describe('geoHelpers', () => {
     expect(clusters).toHaveLength(1);
     expect(clusters[0].itens).toHaveLength(2);
   });
+
+  it('resolve novos bairros oficiais de Niterói (Ilha da Conceição e Jacaré)', () => {
+    expect(resolverCoordenadaLocalizacao('Ilha da Conceição - Niterói/RJ')?.label).toBe(
+      'Ilha da Conceição - Niterói/RJ'
+    );
+    expect(resolverCoordenadaLocalizacao('Jacaré - Niterói/RJ')?.label).toBe(
+      'Jacaré - Niterói/RJ'
+    );
+  });
+
+  it('usa coordenada exata quando exibirEnderecoCompleto está ativo e centro do bairro quando inativo', () => {
+    const publico: Empreendedor = {
+      ...mockEmp(10, 'Café Rua Exata', 'Icaraí - Niterói/RJ'),
+      enderecoCompleto: 'Rua Moreira César, 250',
+      exibirEnderecoCompleto: true,
+      latitude: -22.9061,
+      longitude: -43.1098
+    };
+    const privado: Empreendedor = {
+      ...mockEmp(11, 'Ateliê Privado', 'Icaraí - Niterói/RJ'),
+      enderecoCompleto: 'Rua Secreta, 99',
+      exibirEnderecoCompleto: false,
+      latitude: -22.9999,
+      longitude: -43.9999
+    };
+
+    const [geoPublico, geoPrivado] = mapearEmpreendedoresComGeo([publico, privado], null);
+    expect(geoPublico.enderecoExato).toBe(true);
+    expect(geoPublico.coord).toEqual({ lat: -22.9061, lng: -43.1098 });
+    expect(geoPrivado.enderecoExato).toBe(false);
+    expect(geoPrivado.coord.lat).not.toBe(-22.9999);
+  });
 });

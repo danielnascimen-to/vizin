@@ -32,6 +32,7 @@ const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').repla
 const TOKEN_KEY = 'vizin_token';
 const REFRESH_TOKEN_KEY = 'vizin_refresh_token';
 export const SESSION_REVOKED_EVENT = 'vizin:session-revoked';
+export const NOTIFICATIONS_REFRESH_EVENT = 'vizin:notifications-refresh';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -176,7 +177,15 @@ async function request<T>(
     );
   }
 
+  const deveAtualizarNotificacoes =
+    method !== 'GET' &&
+    !path.startsWith('/api/notificacoes') &&
+    (path.startsWith('/api/admin/') || path.startsWith('/api/servicos/'));
+
   if (response.status === 204) {
+    if (deveAtualizarNotificacoes) {
+      window.dispatchEvent(new CustomEvent(NOTIFICATIONS_REFRESH_EVENT));
+    }
     return undefined as T;
   }
 
@@ -220,6 +229,9 @@ async function request<T>(
     );
   }
 
+  if (deveAtualizarNotificacoes) {
+    window.dispatchEvent(new CustomEvent(NOTIFICATIONS_REFRESH_EVENT));
+  }
   return data as T;
 }
 

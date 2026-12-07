@@ -295,6 +295,7 @@ public class SolicitacaoMasterService {
         sol.setDecididoPorUsuarioId(caller.getId());
         sol.setResolvidoEm(LocalDateTime.now());
         SolicitacaoMaster salva = repository.save(sol);
+        notificacaoService.marcarLidasPorReferencia("usuarios", "aprovacoes_master", salva.getId());
 
         if (sol.getSolicitanteUsuarioId() != null) {
             String tituloNotif = "APROVADA".equals(decisao)
