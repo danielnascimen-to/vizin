@@ -31,6 +31,7 @@ public record ServicoRequest(
         @Positive(message = "O ID do empreendedor deve ser positivo.")
         Long empreendedorId,
 
+        @Size(max = 600000, message = "A imagem enviada excede o tamanho máximo permitido.")
         String imagemUrl
 ) {
 }

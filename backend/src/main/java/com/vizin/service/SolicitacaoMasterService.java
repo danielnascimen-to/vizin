@@ -292,6 +292,7 @@ public class SolicitacaoMasterService {
 
         sol.setStatus(decisao);
         sol.setRespostaMaster(resposta);
+        sol.setDecididoPorUsuarioId(caller.getId());
         sol.setResolvidoEm(LocalDateTime.now());
         SolicitacaoMaster salva = repository.save(sol);
 
@@ -361,9 +362,9 @@ public class SolicitacaoMasterService {
     }
 
     private void notificarMaster(String titulo, String descricao, Long referenciaId) {
-        if (adminPrincipalEmail != null && !adminPrincipalEmail.isBlank()) {
-            Usuario master = usuarioRepository.findByEmailIgnoreCase(adminPrincipalEmail.trim()).orElse(null);
-            if (master != null) {
+        List<Usuario> masters = usuarioRepository.findByAdminPrincipalTrueAndAtivoTrue();
+        if (!masters.isEmpty()) {
+            for (Usuario master : masters) {
                 notificacaoService.notificarUsuario(
                         master.getId(),
                         "ALERTA",
@@ -373,8 +374,8 @@ public class SolicitacaoMasterService {
                         "aprovacoes_master",
                         referenciaId
                 );
-                return;
             }
+            return;
         }
         notificacaoService.notificarAdmins(
                 "ALERTA",

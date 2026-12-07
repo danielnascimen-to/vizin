@@ -5,12 +5,15 @@ target/
 *.jar
 .env
 .env.local
+.env*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 .idea/
 *.iml
 .vscode/
 .DS_Store
 
-.env*
 mock_imagens.sql
 
 # Playwright

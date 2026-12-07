@@ -204,6 +204,34 @@ public class EmpreendedorService {
         Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
 
+        if (empreendedor.getStatus() == StatusModeracao.APROVADO
+                && request.status() != StatusModeracao.APROVADO) {
+            UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                    .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+            boolean isMaster = principal.isAdmin() && usuarioRepository.findById(principal.getId())
+                    .map(usuarioAdminService::isAdminPrincipal)
+                    .orElse(false);
+            if (!isMaster) {
+                throw new AcessoNegadoException(
+                        "Apenas o administrador principal pode rejeitar ou remover um negócio já aprovado. Envie uma solicitação de exclusão ao Master."
+                );
+            }
+        }
+
+        if (empreendedor.getStatus() == StatusModeracao.APROVADO
+                && request.status() != StatusModeracao.APROVADO) {
+            UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                    .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+            boolean isMaster = principal.isAdmin() && usuarioRepository.findById(principal.getId())
+                    .map(usuarioAdminService::isAdminPrincipal)
+                    .orElse(false);
+            if (!isMaster) {
+                throw new AcessoNegadoException(
+                        "Apenas o administrador principal pode rejeitar ou remover um negócio já aprovado. Envie uma solicitação de exclusão ao Master."
+                );
+            }
+        }
+
         if (request.status() == StatusModeracao.REJEITADO) {
             if (request.motivoRejeicao() == null || request.motivoRejeicao().isBlank()) {
                 throw new IllegalArgumentException("Informe o motivo da rejeição.");
@@ -251,7 +279,7 @@ public class EmpreendedorService {
         Usuario usuario = usuarioRepository.findById(principal.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
 
-        if (!usuarioAdminService.isAdminPrincipal(usuario)) {
+        if (!principal.isAdmin() || !usuarioAdminService.isAdminPrincipal(usuario)) {
             throw new AcessoNegadoException(
                     "Apenas o administrador principal pode excluir empreendedores diretamente. Envie uma solicitação de aprovação."
             );
@@ -339,10 +367,10 @@ public class EmpreendedorService {
             return null;
         }
         String limpo = valor.trim();
+        if (limpo.length() > 600000) {
+            throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
+        }
         if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
-            if (limpo.length() > 600000) {
-                throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
-            }
             return limpo;
         }
         String lower = limpo.toLowerCase();

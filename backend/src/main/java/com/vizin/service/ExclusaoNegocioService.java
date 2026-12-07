@@ -136,6 +136,7 @@ public class ExclusaoNegocioService {
         Long empId = sol.getEmpreendedorId();
         sol.setStatus(decisao);
         sol.setRespostaAdmin(resposta);
+        contextoAutenticacao.obterUsuarioLogado().ifPresent(p -> sol.setDecididoPorUsuarioId(p.getId()));
         sol.setResolvidoEm(LocalDateTime.now());
 
         if ("APROVADA".equals(decisao)) {

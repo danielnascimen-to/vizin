@@ -184,9 +184,7 @@ public class UsuarioAdminService {
     }
 
     public boolean isAdminPrincipal(Usuario usuario) {
-        if (usuario == null || usuario.getEmail() == null) return false;
-        if (adminPrincipalEmail == null || adminPrincipalEmail.isBlank()) return false;
-        return usuario.getEmail().trim().equalsIgnoreCase(adminPrincipalEmail.trim());
+        return usuario != null && usuario.getRole() == Role.ROLE_ADMIN && usuario.isAdminPrincipal();
     }
 
     private String normalizarFiltro(String valor) {

@@ -27,7 +27,7 @@ function statusEmailBadgeClass(status: string): string {
 }
 
 export function MeuPerfil() {
-  const { refreshUser } = useAuth();
+  const { refreshUser, isAdminPrincipal } = useAuth();
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [historicoEmail, setHistoricoEmail] = useState<SolicitacaoAlteracaoEmail[]>([]);
   const [loading, setLoading] = useState(true);
@@ -233,10 +233,10 @@ export function MeuPerfil() {
               Nova senha
               <PasswordInput
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 value={novaSenha}
                 onChange={(e) => setNovaSenha(e.target.value)}
-                placeholder="Mínimo de 6 caracteres"
+                placeholder="Mín. 8 chars (maiúsc., minúsc., número e símbolo)"
               />
             </label>
 
@@ -270,7 +270,12 @@ export function MeuPerfil() {
           {sucessoEmail && <div className="alert alert-success">{sucessoEmail}</div>}
           {erroEmail && <div className="alert alert-error">{erroEmail}</div>}
 
-          {temPendente && perfil?.solicitacaoEmailPendente ? (
+          {isAdminPrincipal ? (
+            <div className="alert alert-warning">
+              O e-mail da conta de <strong>Administrador Principal</strong> é protegido contra
+              alteração por segurança da governança.
+            </div>
+          ) : temPendente && perfil?.solicitacaoEmailPendente ? (
             <div className="alert alert-warning">
               <strong>Solicitação em análise:</strong> troca de{' '}
               <code>{perfil.solicitacaoEmailPendente.emailAtual}</code> para{' '}

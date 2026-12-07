@@ -5,16 +5,18 @@ import com.vizin.dto.DecisaoAlteracaoEmailRequest;
 import com.vizin.dto.PerfilUsuarioResponse;
 import com.vizin.dto.SolicitacaoAlteracaoEmailRequest;
 import com.vizin.dto.SolicitacaoAlteracaoEmailResponse;
+import com.vizin.exception.AcessoNegadoException;
 import com.vizin.exception.ConflitoException;
 import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.SolicitacaoAlteracaoEmail;
 import com.vizin.model.Usuario;
-import com.vizin.repository.SolicitacaoAlteracaoEmailRepository;
 import com.vizin.repository.RefreshTokenRepository;
+import com.vizin.repository.SolicitacaoAlteracaoEmailRepository;
 import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
+import com.vizin.util.PasswordPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,19 +75,17 @@ public class PerfilUsuarioService {
         usuario.setNome(request.nome().trim());
         usuario.setDataNascimento(request.dataNascimento());
 
-        boolean querAlterarSenha = request.novaSenha() != null && !request.novaSenha().isBlank();
+        boolean querAlterarSenha = request.novaSenha() != null && !request.novaSenha().isEmpty();
         if (querAlterarSenha) {
-            if (request.senhaAtual() == null || request.senhaAtual().isBlank()) {
+            if (request.senhaAtual() == null || request.senhaAtual().isEmpty()) {
                 throw new IllegalArgumentException("Informe sua senha atual para definir uma nova senha.");
             }
             if (!passwordEncoder.matches(request.senhaAtual(), usuario.getSenhaHash())) {
-                throw new CredenciaisInvalidasException("A senha atual informada está incorreta.");
+                // 400 Bad Request em vez de 401 para não derrubar a sessão no front-end (M14)
+                throw new IllegalArgumentException("A senha atual informada está incorreta.");
             }
-            String novaSenha = request.novaSenha().trim();
-            if (novaSenha.length() < 6) {
-                throw new IllegalArgumentException("A nova senha deve ter pelo menos 6 caracteres.");
-            }
-            usuario.setSenhaHash(passwordEncoder.encode(novaSenha));
+            PasswordPolicy.validar(request.novaSenha());
+            usuario.setSenhaHash(passwordEncoder.encode(request.novaSenha()));
             refreshTokenRepository.revogarTodosPorUsuarioId(usuario.getId());
         }
 
@@ -110,6 +110,12 @@ public class PerfilUsuarioService {
     @Transactional
     public SolicitacaoAlteracaoEmailResponse solicitarAlteracaoEmail(SolicitacaoAlteracaoEmailRequest request) {
         Usuario usuario = obterUsuarioAutenticado();
+        if (usuario.isAdminPrincipal()) {
+            throw new AcessoNegadoException(
+                    "O e-mail da conta de administrador principal é protegido e não pode ser alterado por este fluxo."
+            );
+        }
+
         String novoEmail = request.novoEmail().trim().toLowerCase();
 
         if (novoEmail.equalsIgnoreCase(usuario.getEmail())) {
@@ -163,8 +169,15 @@ public class PerfilUsuarioService {
             Long solicitacaoId,
             DecisaoAlteracaoEmailRequest request
     ) {
+        UsuarioPrincipal decisor = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
         SolicitacaoAlteracaoEmail sol = solicitacaoRepository.findById(solicitacaoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Solicitação de alteração de e-mail não encontrada."));
+
+        if (decisor.getId().equals(sol.getUsuarioId())) {
+            throw new AcessoNegadoException("Você não pode aprovar ou rejeitar a própria solicitação de alteração de e-mail.");
+        }
 
         if (!"PENDENTE".equals(sol.getStatus())) {
             throw new ConflitoException("Esta solicitação já foi analisada anteriormente.");
@@ -186,6 +199,10 @@ public class PerfilUsuarioService {
             Usuario usuario = usuarioRepository.findById(sol.getUsuarioId())
                     .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário da solicitação não encontrado."));
 
+            if (usuario.isAdminPrincipal()) {
+                throw new AcessoNegadoException("O e-mail do administrador principal não pode ser alterado.");
+            }
+
             usuario.setEmail(sol.getNovoEmail());
             usuario.incrementarTokenVersion();
             usuarioRepository.save(usuario);
@@ -194,6 +211,7 @@ public class PerfilUsuarioService {
 
         sol.setStatus(decisao);
         sol.setRespostaAdmin(resposta);
+        sol.setDecididoPorUsuarioId(decisor.getId());
         sol.setResolvidoEm(LocalDateTime.now());
         SolicitacaoAlteracaoEmail salva = solicitacaoRepository.save(sol);
 

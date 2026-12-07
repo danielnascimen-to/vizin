@@ -18,7 +18,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -216,6 +218,106 @@ class VizinApiIntegrationTest {
                         .content(objectMapper.writeValueAsString(negocio2)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.sitePortfolio").value("https://doceriafonseca.com.br"));
+    }
+
+
+    @Test
+    void deveBloquearAdminComumDeRejeitarNegocioAprovadoEValidarHardeningV18() throws Exception {
+        String masterToken = logar("master@vizin.org", "MasterForte@123").get("accessToken").asText();
+
+        // Cria e promove admin comum
+        JsonNode secReg = registrarUsuario("Admin Secundario", "sec.v18@vizin.org", "SenhaForte@123");
+        long secId = secReg.get("usuario").get("id").asLong();
+        mockMvc.perform(patch("/api/admin/usuarios/" + secId + "/role")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ROLE_ADMIN"))))
+                .andExpect(status().isOk());
+        String secToken = logar("sec.v18@vizin.org", "SenhaForte@123").get("accessToken").asText();
+
+        // Empreendedor cadastra negócio e Admin comum aprova
+        JsonNode donoReg = registrarUsuario("Dono V18", "dono.v18@exemplo.com", "SenhaForte@123");
+        String donoToken = donoReg.get("accessToken").asText();
+        MvcResult empRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "nome", "Dono V18",
+                                "nomeNegocio", "Padaria Aprovada V18",
+                                "ramoAtuacao", "Gastronomia",
+                                "telefone", "(21) 99999-2222",
+                                "email", "padaria.v18@exemplo.com",
+                                "localizacao", "Icaraí - Niterói/RJ",
+                                "tipoAtendimento", "PRESENCIAL"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long empId = objectMapper.readTree(empRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(patch("/api/admin/empreendedores/" + empId + "/status")
+                        .header("Authorization", "Bearer " + secToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "APROVADO"))))
+                .andExpect(status().isOk());
+
+        // Bug corrigido: Admin comum NÃO pode rejeitar negócio já APROVADO
+        mockMvc.perform(patch("/api/admin/empreendedores/" + empId + "/status")
+                        .header("Authorization", "Bearer " + secToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "status", "REJEITADO",
+                                "motivoRejeicao", "Tentativa indevida"
+                        ))))
+                .andExpect(status().isForbidden());
+
+        // M5 + M14: senha atual incorreta e senha fraca no perfil retornam 400 (não 401)
+        mockMvc.perform(put("/api/auth/me/perfil")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "nome", "Dono V18",
+                                "dataNascimento", "1995-05-10",
+                                "senhaAtual", "Errada@999",
+                                "novaSenha", "NovaForte@123"
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/auth/me/perfil")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "nome", "Dono V18",
+                                "dataNascimento", "1995-05-10",
+                                "senhaAtual", "SenhaForte@123",
+                                "novaSenha", "123456"
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        // M6: Admin secundário limpar suas notificações não apaga as do Master
+        mockMvc.perform(delete("/api/notificacoes")
+                        .header("Authorization", "Bearer " + secToken))
+                .andExpect(status().isNoContent());
+
+        MvcResult masterNotifs = mockMvc.perform(get("/api/notificacoes")
+                        .header("Authorization", "Bearer " + masterToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(masterNotifs.getResponse().getContentAsString()).size()).isGreaterThan(0);
+
+        // M2: Excluir conta e recadastrar o mesmo e-mail -> token antigo continua 401 por divergência de uid
+        JsonNode vitimaReg = registrarUsuario("Vitima M2", "reuso.email@exemplo.com", "SenhaForte@123");
+        long vitimaId = vitimaReg.get("usuario").get("id").asLong();
+        String tokenAntigo = vitimaReg.get("accessToken").asText();
+
+        mockMvc.perform(delete("/api/admin/usuarios/" + vitimaId)
+                        .header("Authorization", "Bearer " + masterToken))
+                .andExpect(status().isNoContent());
+
+        registrarUsuario("Novo Dono Email", "reuso.email@exemplo.com", "SenhaForte@123");
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + tokenAntigo))
+                .andExpect(status().isUnauthorized());
     }
 
     private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {

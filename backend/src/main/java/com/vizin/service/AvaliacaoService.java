@@ -46,6 +46,7 @@ public class AvaliacaoService {
     private final EmpreendedorRepository empreendedorRepository;
     private final ServicoRepository servicoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final UsuarioAdminService usuarioAdminService;
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
 
@@ -55,6 +56,7 @@ public class AvaliacaoService {
             EmpreendedorRepository empreendedorRepository,
             ServicoRepository servicoRepository,
             UsuarioRepository usuarioRepository,
+            UsuarioAdminService usuarioAdminService,
             ContextoAutenticacao contextoAutenticacao,
             NotificacaoService notificacaoService
     ) {
@@ -63,6 +65,7 @@ public class AvaliacaoService {
         this.empreendedorRepository = empreendedorRepository;
         this.servicoRepository = servicoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.usuarioAdminService = usuarioAdminService;
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
     }
@@ -91,7 +94,11 @@ public class AvaliacaoService {
 
         Optional<UsuarioPrincipal> optUser = contextoAutenticacao.obterUsuarioLogado();
         Long userId = optUser.map(UsuarioPrincipal::getId).orElse(null);
-        boolean isAdmin = optUser.map(UsuarioPrincipal::isAdmin).orElse(false);
+        boolean isAdminPrincipal = optUser
+                .filter(UsuarioPrincipal::isAdmin)
+                .flatMap(p -> usuarioRepository.findById(p.getId()))
+                .map(usuarioAdminService::isAdminPrincipal)
+                .orElse(false);
         boolean ehDonoAlvo = userId != null && alvo.donoId() != null && alvo.donoId().equals(userId);
 
         List<Avaliacao> lista = avaliacaoRepository.findByTipoAlvoAndAlvoIdOrderByAtualizadoEmDescIdDesc(tipo, alvoId);
@@ -117,7 +124,7 @@ public class AvaliacaoService {
                 .map(a -> AvaliacaoItemResponse.fromEntity(
                         a,
                         userId,
-                        isAdmin,
+                        isAdminPrincipal,
                         ehDonoAlvo,
                         pendentesExclusao.contains(a.getId())
                 ))
@@ -245,8 +252,16 @@ public class AvaliacaoService {
             Long solicitacaoId,
             DecisaoExclusaoAvaliacaoRequest request
     ) {
+        UsuarioPrincipal decisor = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
         SolicitacaoExclusaoAvaliacao sol = solicitacaoRepository.findById(solicitacaoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Solicitação de exclusão não encontrada."));
+
+        // M4: impede decisão duplicada / inversão de estado
+        if (!"PENDENTE".equals(sol.getStatus())) {
+            throw new ConflitoException("Esta solicitação de exclusão já foi analisada anteriormente.");
+        }
 
         String decisao = request.status().trim().toUpperCase();
         if (!decisao.equals("APROVADA") && !decisao.equals("REJEITADA")) {
@@ -260,6 +275,7 @@ public class AvaliacaoService {
         Long avaliacaoId = sol.getAvaliacaoId();
         sol.setStatus(decisao);
         sol.setRespostaAdmin(resposta);
+        sol.setDecididoPorUsuarioId(decisor.getId());
         sol.setResolvidoEm(LocalDateTime.now());
 
         if (decisao.equals("APROVADA")) {
@@ -306,11 +322,15 @@ public class AvaliacaoService {
         Avaliacao entity = avaliacaoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Avaliação não encontrada."));
 
-        boolean podeExcluir = principal.isAdmin()
-                || (entity.getUsuarioId() != null && entity.getUsuarioId().equals(principal.getId()));
+        boolean donoComentario = entity.getUsuarioId() != null && entity.getUsuarioId().equals(principal.getId());
+        boolean isMaster = principal.isAdmin() && usuarioRepository.findById(principal.getId())
+                .map(usuarioAdminService::isAdminPrincipal)
+                .orElse(false);
 
-        if (!podeExcluir) {
-            throw new AcessoNegadoException("Você não tem permissão para remover esta avaliação.");
+        if (!donoComentario && !isMaster) {
+            throw new AcessoNegadoException(
+                    "Apenas o autor do comentário ou o administrador principal pode excluir esta avaliação diretamente."
+            );
         }
 
         solicitacaoRepository.desvincularPorAvaliacaoId(entity.getId());

@@ -45,6 +45,9 @@ public class SolicitacaoExclusaoNegocio {
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
+    @Column(name = "decidido_por_usuario_id")
+    private Long decididoPorUsuarioId;
+
     @Column(name = "resolvido_em")
     private LocalDateTime resolvidoEm;
 
@@ -77,4 +80,7 @@ public class SolicitacaoExclusaoNegocio {
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public LocalDateTime getResolvidoEm() { return resolvidoEm; }
     public void setResolvidoEm(LocalDateTime resolvidoEm) { this.resolvidoEm = resolvidoEm; }
+
+    public Long getDecididoPorUsuarioId() { return decididoPorUsuarioId; }
+    public void setDecididoPorUsuarioId(Long decididoPorUsuarioId) { this.decididoPorUsuarioId = decididoPorUsuarioId; }
 }

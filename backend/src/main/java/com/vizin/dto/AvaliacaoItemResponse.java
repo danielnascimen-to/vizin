@@ -1,12 +1,13 @@
 package com.vizin.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.vizin.model.Avaliacao;
 
 import java.time.LocalDateTime;
 
 public record AvaliacaoItemResponse(
         Long id,
-        Long usuarioId,
+        @JsonIgnore Long usuarioId,
         String autorNome,
         int nota,
         String comentario,
@@ -19,12 +20,12 @@ public record AvaliacaoItemResponse(
     public static AvaliacaoItemResponse fromEntity(
             Avaliacao a,
             Long usuarioLogadoId,
-            boolean isAdmin,
+            boolean isAdminPrincipal,
             boolean ehDonoAlvo,
             boolean exclusaoSolicitada
     ) {
         boolean donoComentario = usuarioLogadoId != null && usuarioLogadoId.equals(a.getUsuarioId());
-        boolean podeExcluir = donoComentario || isAdmin;
+        boolean podeExcluir = donoComentario || isAdminPrincipal;
         boolean podeSolicitar = ehDonoAlvo && !podeExcluir && !exclusaoSolicitada;
         return new AvaliacaoItemResponse(
                 a.getId(),

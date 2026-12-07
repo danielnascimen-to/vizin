@@ -125,9 +125,7 @@ public class AuthService {
     }
 
     private boolean isAdminPrincipal(Usuario u) {
-        if (u == null || u.getEmail() == null) return false;
-        if (adminPrincipalEmail == null || adminPrincipalEmail.isBlank()) return false;
-        return u.getEmail().trim().equalsIgnoreCase(adminPrincipalEmail.trim());
+        return u != null && u.getRole() == Role.ROLE_ADMIN && u.isAdminPrincipal();
     }
 
     private void validarMaioridade(LocalDate dataNascimento) {

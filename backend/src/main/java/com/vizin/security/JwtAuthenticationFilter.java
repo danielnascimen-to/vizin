@@ -49,12 +49,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         }
 
                         if (userDetails instanceof UsuarioPrincipal principal) {
+                            boolean uidValido = claims.usuarioId() != null
+                                    && claims.usuarioId().equals(principal.getId());
                             boolean versaoValida = claims.tokenVersion() != null
                                     && claims.tokenVersion().equals(principal.getTokenVersion());
-                            boolean roleValida = claims.role() == null
-                                    || claims.role().equals(principal.getRole().name());
+                            boolean roleValida = claims.role() != null
+                                    && claims.role().equals(principal.getRole().name());
 
-                            if (!versaoValida || !roleValida) {
+                            if (!uidValido || !versaoValida || !roleValida) {
                                 SecurityContextHolder.clearContext();
                                 return;
                             }

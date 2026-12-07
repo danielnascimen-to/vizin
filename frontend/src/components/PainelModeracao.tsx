@@ -1386,16 +1386,18 @@ export function PainelModeracao({
                             Aprovar
                           </button>
                         )}
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          disabled={processandoId === emp.id}
-                          onClick={() =>
-                            setRejeitandoId(rejeitandoId === emp.id ? null : emp.id)
-                          }
-                        >
-                          Rejeitar
-                        </button>
+                        {(isAdminPrincipal || emp.status !== 'APROVADO') && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            disabled={processandoId === emp.id}
+                            onClick={() =>
+                              setRejeitandoId(rejeitandoId === emp.id ? null : emp.id)
+                            }
+                          >
+                            Rejeitar
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-danger"

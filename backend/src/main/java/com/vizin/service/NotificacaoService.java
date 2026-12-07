@@ -5,7 +5,10 @@ import com.vizin.exception.AcessoNegadoException;
 import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Notificacao;
+import com.vizin.model.Role;
+import com.vizin.model.Usuario;
 import com.vizin.repository.NotificacaoRepository;
+import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
 import org.springframework.data.domain.PageRequest;
@@ -18,13 +21,16 @@ import java.util.List;
 public class NotificacaoService {
 
     private final NotificacaoRepository repository;
+    private final UsuarioRepository usuarioRepository;
     private final ContextoAutenticacao contextoAutenticacao;
 
     public NotificacaoService(
             NotificacaoRepository repository,
+            UsuarioRepository usuarioRepository,
             ContextoAutenticacao contextoAutenticacao
     ) {
         this.repository = repository;
+        this.usuarioRepository = usuarioRepository;
         this.contextoAutenticacao = contextoAutenticacao;
     }
 
@@ -61,17 +67,11 @@ public class NotificacaoService {
             String targetSecao,
             Long referenciaId
     ) {
-        Notificacao n = new Notificacao();
-        n.setUsuarioId(null);
-        n.setParaAdmin(true);
-        n.setTipo(tipo);
-        n.setTitulo(limitar(titulo, 160));
-        n.setDescricao(limitar(descricao, 500));
-        n.setTargetTab(targetTab);
-        n.setTargetSecao(targetSecao);
-        n.setReferenciaId(referenciaId);
-        n.setLida(false);
-        repository.save(n);
+        // Fan-out por administrador ativo (M6): cada admin gerencia sua própria caixa sem apagar alertas de colegas
+        List<Usuario> admins = usuarioRepository.findByRoleAndAtivoTrue(Role.ROLE_ADMIN);
+        for (Usuario admin : admins) {
+            notificarUsuario(admin.getId(), tipo, titulo, descricao, targetTab, targetSecao, referenciaId);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -80,11 +80,10 @@ public class NotificacaoService {
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
 
         PageRequest limit = PageRequest.of(0, 40);
-        List<Notificacao> lista = principal.isAdmin()
-                ? repository.listarParaAdmin(principal.getId(), limit)
-                : repository.listarDoUsuario(principal.getId(), limit);
-
-        return lista.stream().map(NotificacaoResponse::fromEntity).toList();
+        return repository.listarDoUsuario(principal.getId(), limit)
+                .stream()
+                .map(NotificacaoResponse::fromEntity)
+                .toList();
     }
 
     @Transactional
@@ -95,10 +94,7 @@ public class NotificacaoService {
         Notificacao notificacao = repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Notificação não encontrada."));
 
-        boolean pertence = (notificacao.getUsuarioId() != null && notificacao.getUsuarioId().equals(principal.getId()))
-                || (notificacao.isParaAdmin() && principal.isAdmin());
-
-        if (!pertence) {
+        if (notificacao.getUsuarioId() == null || !notificacao.getUsuarioId().equals(principal.getId())) {
             throw new AcessoNegadoException("Você não tem permissão para alterar esta notificação.");
         }
 
@@ -112,24 +108,14 @@ public class NotificacaoService {
     public void marcarTodasComoLidas() {
         UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
-
-        if (principal.isAdmin()) {
-            repository.marcarTodasAdminComoLidas(principal.getId());
-        } else {
-            repository.marcarTodasUsuarioComoLidas(principal.getId());
-        }
+        repository.marcarTodasUsuarioComoLidas(principal.getId());
     }
 
     @Transactional
     public void limparTodas() {
         UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
-
-        if (principal.isAdmin()) {
-            repository.limparParaAdmin(principal.getId());
-        } else {
-            repository.limparDoUsuario(principal.getId());
-        }
+        repository.limparDoUsuario(principal.getId());
     }
 
     private String limitar(String texto, int max) {

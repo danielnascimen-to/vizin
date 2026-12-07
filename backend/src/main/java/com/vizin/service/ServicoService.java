@@ -6,12 +6,14 @@ import com.vizin.dto.ServicoResponse;
 import com.vizin.enums.StatusModeracao;
 import com.vizin.exception.AcessoNegadoException;
 import com.vizin.exception.ConflitoException;
+import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Empreendedor;
 import com.vizin.model.Servico;
-import com.vizin.repository.EmpreendedorRepository;
 import com.vizin.repository.DenunciaServicoRepository;
+import com.vizin.repository.EmpreendedorRepository;
 import com.vizin.repository.ServicoRepository;
+import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
 import com.vizin.util.PageUtils;
@@ -37,6 +39,8 @@ public class ServicoService {
 
     private final ServicoRepository servicoRepository;
     private final EmpreendedorRepository empreendedorRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final UsuarioAdminService usuarioAdminService;
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
     private final DenunciaServicoRepository denunciaServicoRepository;
@@ -44,12 +48,16 @@ public class ServicoService {
     public ServicoService(
             ServicoRepository servicoRepository,
             EmpreendedorRepository empreendedorRepository,
+            UsuarioRepository usuarioRepository,
+            UsuarioAdminService usuarioAdminService,
             ContextoAutenticacao contextoAutenticacao,
             NotificacaoService notificacaoService,
             DenunciaServicoRepository denunciaServicoRepository
     ) {
         this.servicoRepository = servicoRepository;
         this.empreendedorRepository = empreendedorRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.usuarioAdminService = usuarioAdminService;
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
         this.denunciaServicoRepository = denunciaServicoRepository;
@@ -95,7 +103,7 @@ public class ServicoService {
         Empreendedor empreendedor = empreendedorRepository.buscarPorIdComUsuario(request.empreendedorId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor informado não encontrado."));
 
-        validarPropriedade(empreendedor, "Você só pode cadastrar serviços para um empreendedor de sua propriedade.");
+        validarDonoOuMaster(empreendedor, "Você só pode cadastrar serviços para um empreendedor de sua propriedade.");
         validarEmpreendedorAprovado(empreendedor, "Somente empreendedores aprovados pela moderação podem cadastrar serviços.");
 
         Servico servico = new Servico();
@@ -123,12 +131,12 @@ public class ServicoService {
         Servico servico = servicoRepository.buscarPorIdComEmpreendedor(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Serviço não encontrado."));
 
-        validarPropriedade(servico.getEmpreendedor(), "Você não tem permissão para alterar este serviço.");
+        validarDonoOuMaster(servico.getEmpreendedor(), "Apenas o dono do negócio ou o administrador principal pode alterar este serviço.");
 
         Empreendedor empreendedor = empreendedorRepository.buscarPorIdComUsuario(request.empreendedorId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor informado não encontrado."));
 
-        validarPropriedade(empreendedor, "Você não tem permissão para vincular este serviço a outro empreendedor.");
+        validarDonoOuMaster(empreendedor, "Você não tem permissão para vincular este serviço a outro empreendedor.");
         validarEmpreendedorAprovado(empreendedor, "Somente empreendedores aprovados pela moderação podem manter serviços publicados.");
 
         aplicarDados(servico, request, empreendedor);
@@ -142,7 +150,10 @@ public class ServicoService {
         Servico servico = servicoRepository.buscarPorIdComEmpreendedor(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Serviço não encontrado."));
 
-        validarPropriedade(servico.getEmpreendedor(), "Você não tem permissão para excluir este serviço.");
+        validarDonoOuMaster(
+                servico.getEmpreendedor(),
+                "Apenas o dono do negócio ou o administrador principal pode excluir este serviço diretamente. Envie uma solicitação de aprovação."
+        );
 
         Long donoId = servico.getEmpreendedor().getUsuario() != null
                 ? servico.getEmpreendedor().getUsuario().getId()
@@ -175,9 +186,20 @@ public class ServicoService {
         });
     }
 
-    private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {
+    private void validarDonoOuMaster(Empreendedor empreendedor, String mensagemErro) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
         Long donoId = empreendedor.getUsuario() != null ? empreendedor.getUsuario().getId() : null;
-        if (!contextoAutenticacao.podeGerenciar(donoId)) {
+        if (donoId != null && donoId.equals(principal.getId())) {
+            return;
+        }
+
+        boolean isMaster = principal.isAdmin() && usuarioRepository.findById(principal.getId())
+                .map(usuarioAdminService::isAdminPrincipal)
+                .orElse(false);
+
+        if (!isMaster) {
             throw new AcessoNegadoException(mensagemErro);
         }
     }
@@ -202,6 +224,10 @@ public class ServicoService {
             return null;
         }
         String limpo = valor.trim();
+        // A4: verifica o limite de tamanho ANTES de executar regex
+        if (limpo.length() > 600000) {
+            throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
+        }
         if (limpo.startsWith("http://") || limpo.startsWith("https://")) {
             if (limpo.length() > 1000) {
                 throw new IllegalArgumentException("O link da imagem deve ter no máximo 1000 caracteres.");
@@ -209,9 +235,6 @@ public class ServicoService {
             return limpo;
         }
         if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
-            if (limpo.length() > 600000) {
-                throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
-            }
             return limpo;
         }
         throw new IllegalArgumentException(

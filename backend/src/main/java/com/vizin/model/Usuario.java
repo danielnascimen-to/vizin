@@ -43,6 +43,9 @@ public class Usuario {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion = 1;
 
+    @Column(name = "admin_principal", nullable = false)
+    private boolean adminPrincipal = false;
+
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
 
@@ -128,6 +131,14 @@ public class Usuario {
 
     public void incrementarTokenVersion() {
         this.tokenVersion = Math.max(1, this.tokenVersion) + 1;
+    }
+
+    public boolean isAdminPrincipal() {
+        return adminPrincipal;
+    }
+
+    public void setAdminPrincipal(boolean adminPrincipal) {
+        this.adminPrincipal = adminPrincipal;
     }
 
     public LocalDateTime getCriadoEm() {
