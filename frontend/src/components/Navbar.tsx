@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/useToast';
 import type { ThemeMode } from '../hooks/useTheme';
@@ -42,6 +42,16 @@ export function Navbar({
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = drawerRef.current;
+    if (!el) return;
+    if (!menuOpen && el.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+    el.inert = !menuOpen;
+  }, [menuOpen]);
   const isDark = theme === 'dark';
 
   useEffect(() => {
@@ -279,9 +289,9 @@ export function Navbar({
 
       <aside
         id="mobile-nav-drawer"
+        ref={drawerRef}
         className={menuOpen ? 'mobile-drawer open' : 'mobile-drawer'}
         aria-label="Menu mobile"
-        aria-hidden={!menuOpen}
       >
         <div className="mobile-drawer-header">
           <BrandLogo size={30} />
