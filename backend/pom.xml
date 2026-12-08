@@ -18,7 +18,7 @@
     <description>API REST da Vizin — Negócios Locais, Serviços e Capacitação</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
         <jjwt.version>0.13.0</jjwt.version>
     </properties>
 

@@ -12,7 +12,7 @@ Uma plataforma full-stack para aproximar moradores de empreendedores locais, dar
 [![Aplicação](https://img.shields.io/badge/Acessar-Vizin-2563EB?style=for-the-badge)](https://vizin-rho.vercel.app/mural)
 [![Frontend](https://img.shields.io/badge/Frontend-Vercel-000000?style=for-the-badge&logo=vercel)](https://vizin-rho.vercel.app)
 [![API](https://img.shields.io/badge/API-Render-46E3B7?style=for-the-badge&logo=render&logoColor=102820)](https://vizin-api-z26s.onrender.com/swagger-ui/index.html)
-[![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
+[![Java](https://img.shields.io/badge/Java-25-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.x-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=111827)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -236,11 +236,11 @@ Por meio de sua área de cursos e capacitação, o Vizin também contempla o inc
 
 | Camada | Tecnologias |
 |:---|:---|
-| **Back-end** | Java 21, Spring Boot 3.5.x |
+| **Back-end** | Java 25 (LTS), Spring Boot 3.5.x |
 | **Segurança** | Spring Security, JWT, refresh tokens rotativos, BCrypt |
 | **Persistência** | Spring Data JPA, Hibernate |
 | **Banco de dados** | MySQL 8 |
-| **Migrations** | Flyway — V1 a V19 |
+| **Migrations** | Flyway — V1 a V21 |
 | **Validação** | Bean Validation e `PasswordPolicy` centralizada |
 | **Documentação da API** | Springdoc OpenAPI / Swagger UI (controlado via `SWAGGER_ENABLED`) |
 | **Front-end** | React 18, TypeScript 5.9, Vite |
@@ -273,7 +273,7 @@ O projeto utiliza uma arquitetura full-stack separada em duas aplicações:
                ▼
 ┌──────────────────────────────┐
 │           API REST           │
-│      Java 21 + Spring Boot   │
+│      Java 25 + Spring Boot   │
 │           Render             │
 ├──────────────────────────────┤
 │ Controllers · Services       │
@@ -325,7 +325,7 @@ vizin/
 
 ## 🗄️ Banco de dados e migrations
 
-A estrutura do banco é controlada pelo **Flyway** (**V1 a V19**), permitindo versionar e aplicar alterações de esquema de forma reproduzível entre ambiente local, testes de integração com Testcontainers e produção.
+A estrutura do banco é controlada pelo **Flyway** (**V1 a V21**), permitindo versionar e aplicar alterações de esquema de forma reproduzível entre ambiente local, testes de integração com Testcontainers e produção.
 
 As migrations cobrem:
 
@@ -369,7 +369,7 @@ A aplicação possui mecanismos de segurança distribuídos entre autenticação
 
 ### Privacidade da localização
 
-O empreendedor escolhe entre divulgar **apenas o bairro/região** ou informar o **endereço completo**. Quando a opção de endereço completo não está habilitada, os dados precisos de rua e coordenadas exatas não são expostos nas respostas públicas da API, utilizando apenas o centro aproximado do bairro no mapa.
+O empreendedor escolhe entre divulgar **apenas o bairro/região** ou informar o **endereço completo**. Quando a opção de endereço completo não está habilitada, o front-end limpa o campo e o back-end descarta e zera `enderecoCompleto`, `latitude` e `longitude` (com higienização retroativa na migration `V21`), utilizando apenas o centro aproximado do bairro no mapa. Quando coordenadas são informadas no modo completo, o back-end valida se estão dentro da área de cobertura de Niterói e região metropolitana do Rio de Janeiro (`lat ∈ [-23.1, -22.6]`, `lng ∈ [-43.8, -42.5]`).
 
 ---
 
@@ -396,7 +396,7 @@ A API possui documentação interativa baseada em OpenAPI / Swagger UI (desativa
 
 ### Pré-requisitos
 
-- Java 21
+- Java 25 (LTS)
 - Maven 3.9 ou superior
 - Node.js 20 ou superior e npm
 - MySQL 8 (ou Docker para usar o `compose.yaml`)
@@ -453,7 +453,7 @@ A API ficará disponível em:
 - API: `http://localhost:8080`
 - Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 
-As migrations do Flyway (`V1` a `V19`) são aplicadas automaticamente na inicialização.
+As migrations do Flyway (`V1` a `V21`) são aplicadas automaticamente na inicialização.
 
 ### 5. Configurar e iniciar o front-end
 
@@ -489,7 +489,7 @@ cd backend
 mvn test
 ```
 
-A suíte reúne **19 testes automatizados** (12 unitários com JUnit 5/Mockito e 7 de integração ponta a ponta com Spring Security Test + **Testcontainers MySQL 8**), cobrindo JWT, rotação concorrente de refresh tokens, governança Master/Admin, privacidade de endereço, notificações e tratamento de erros 4xx. *(Os testes de integração com Testcontainers requerem Docker ativo.)*
+A suíte reúne **22 testes automatizados** (12 unitários com JUnit 5/Mockito e 10 de integração ponta a ponta com Spring Security Test + **Testcontainers MySQL 8**), cobrindo JWT, rotação concorrente de refresh tokens, governança Master/Admin, privacidade de endereço, validação de coordenadas regionais, notificações e tratamento de erros 4xx. *(Os testes de integração com Testcontainers requerem Docker ativo.)*
 
 ### Front-end
 
@@ -502,7 +502,7 @@ npm run build
 npm run test:e2e
 ```
 
-Valida tipagem TypeScript, ESLint, testes unitários no Vitest, build de produção e testes E2E no Playwright.
+Valida tipagem TypeScript (`tsc --noEmit`), ESLint (`eslint .` com zero erros e zero warnings), testes unitários no Vitest (componentes, helpers, contexto de toast e privacidade em formulários), build de produção com Vite e testes E2E no Playwright.
 
 ### Integração contínua e dependências
 
