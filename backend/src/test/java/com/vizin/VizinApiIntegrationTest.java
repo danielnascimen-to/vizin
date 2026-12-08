@@ -445,6 +445,93 @@ class VizinApiIntegrationTest {
                 .andExpect(status().isUnsupportedMediaType());
     }
 
+    @Test
+    void devePermitirPutDeCursoApenasParaAdminMaster() throws Exception {
+        String masterToken = logar("master@vizin.org", "MasterForte@123").get("accessToken").asText();
+
+        Map<String, Object> cursoInicial = Map.of(
+                "titulo", "Precificação para Iniciantes",
+                "descricao", "Como calcular custos e margem de lucro.",
+                "instrutor", "Sebrae RJ",
+                "cargaHoraria", 4,
+                "categoria", "Finanças",
+                "linkAcesso", "sebrae.com.br/precificacao"
+        );
+
+        MvcResult criadoRes = mockMvc.perform(post("/api/cursos")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cursoInicial)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long cursoId = objectMapper.readTree(criadoRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Admin comum (@vizin.org promovido pelo Master)
+        JsonNode adminComumReg = registrarUsuario("Admin Curso Put", "admin.curso.put@vizin.org", "SenhaForte@123");
+        long adminComumId = adminComumReg.get("usuario").get("id").asLong();
+        mockMvc.perform(patch("/api/admin/usuarios/" + adminComumId + "/role")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ROLE_ADMIN"))))
+                .andExpect(status().isOk());
+        String adminComumToken = logar("admin.curso.put@vizin.org", "SenhaForte@123").get("accessToken").asText();
+
+        // Usuário comum
+        String userToken = registrarUsuario("Usuario Curso Put", "user.curso.put@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+
+        Map<String, Object> cursoAtualizado = Map.of(
+                "titulo", "Precificação Avançada",
+                "descricao", "Formação de preço, fluxo de caixa e margem real.",
+                "instrutor", "Sebrae Niterói",
+                "cargaHoraria", 8,
+                "categoria", "Gestão Financeira",
+                "linkAcesso", "sebrae.com.br/precificacao-avancada"
+        );
+        String payloadAtualizado = objectMapper.writeValueAsString(cursoAtualizado);
+
+        // Anônimo -> 401
+        mockMvc.perform(put("/api/cursos/" + cursoId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadAtualizado))
+                .andExpect(status().isUnauthorized());
+
+        // Usuário comum -> 403
+        mockMvc.perform(put("/api/cursos/" + cursoId)
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadAtualizado))
+                .andExpect(status().isForbidden());
+
+        // Admin comum -> 403
+        mockMvc.perform(put("/api/cursos/" + cursoId)
+                        .header("Authorization", "Bearer " + adminComumToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadAtualizado))
+                .andExpect(status().isForbidden());
+
+        // Admin Master -> 200 e campos atualizados
+        mockMvc.perform(put("/api/cursos/" + cursoId)
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadAtualizado))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(cursoId))
+                .andExpect(jsonPath("$.titulo").value("Precificação Avançada"))
+                .andExpect(jsonPath("$.descricao").value("Formação de preço, fluxo de caixa e margem real."))
+                .andExpect(jsonPath("$.instrutor").value("Sebrae Niterói"))
+                .andExpect(jsonPath("$.cargaHoraria").value(8))
+                .andExpect(jsonPath("$.categoria").value("Gestão Financeira"))
+                .andExpect(jsonPath("$.linkAcesso").value("https://sebrae.com.br/precificacao-avancada"));
+
+        // Confirma persistência no banco
+        mockMvc.perform(get("/api/cursos/" + cursoId)
+                        .header("Authorization", "Bearer " + masterToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.titulo").value("Precificação Avançada"))
+                .andExpect(jsonPath("$.cargaHoraria").value(8));
+    }
+
     private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

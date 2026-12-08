@@ -63,6 +63,7 @@ export function CatalogoCursos() {
 
   // Gestão / solicitação de curso
   const [formAberto, setFormAberto] = useState(false);
+  const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<CursoFormState>(INITIAL_CURSO_FORM);
   const [salvandoCurso, setSalvandoCurso] = useState(false);
 
@@ -137,6 +138,32 @@ export function CatalogoCursos() {
     setFiltros(proximo);
   }
 
+  function fecharFormularioCurso() {
+    setFormAberto(false);
+    setEditandoId(null);
+    setForm(INITIAL_CURSO_FORM);
+  }
+
+  function abrirNovoCurso() {
+    setEditandoId(null);
+    setForm(INITIAL_CURSO_FORM);
+    setFormAberto(true);
+  }
+
+  function iniciarEdicaoCurso(curso: Curso) {
+    setEditandoId(curso.id);
+    setForm({
+      titulo: curso.titulo,
+      instrutor: curso.instrutor,
+      cargaHoraria: String(curso.cargaHoraria),
+      categoria: curso.categoria,
+      linkAcesso: curso.linkAcesso,
+      descricao: curso.descricao,
+      motivo: ''
+    });
+    setFormAberto(true);
+  }
+
   async function handleSalvarCurso(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const carga = Number(form.cargaHoraria);
@@ -166,10 +193,14 @@ export function CatalogoCursos() {
     setSalvandoCurso(true);
     try {
       if (isAdminPrincipal) {
-        await api.criarCurso(payload);
-        toast.success(`Curso "${payload.titulo}" publicado no catálogo!`);
-        setForm(INITIAL_CURSO_FORM);
-        setFormAberto(false);
+        if (editandoId !== null) {
+          await api.atualizarCurso(editandoId, payload);
+          toast.success(`Curso "${payload.titulo}" atualizado.`);
+        } else {
+          await api.criarCurso(payload);
+          toast.success(`Curso "${payload.titulo}" publicado no catálogo!`);
+        }
+        fecharFormularioCurso();
         await carregarCursos();
       } else {
         await api.solicitarCriarCursoMaster({
@@ -179,8 +210,7 @@ export function CatalogoCursos() {
         toast.success(
           `Solicitação de cadastro do curso "${payload.titulo}" enviada para aprovação do Admin Master.`
         );
-        setForm(INITIAL_CURSO_FORM);
-        setFormAberto(false);
+        fecharFormularioCurso();
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -196,6 +226,9 @@ export function CatalogoCursos() {
       if (isAdminPrincipal) {
         await api.deletarCurso(cursoExcluirAlvo.id);
         toast.success(`Curso "${cursoExcluirAlvo.titulo}" excluído do catálogo.`);
+        if (editandoId === cursoExcluirAlvo.id) {
+          fecharFormularioCurso();
+        }
         setCursoExcluirAlvo(null);
         await carregarCursos();
       } else {
@@ -219,6 +252,7 @@ export function CatalogoCursos() {
   }
 
   const temFiltroAtivo = Boolean(busca || categoria);
+  const editandoCurso = editandoId !== null;
 
   return (
     <section className="section">
@@ -231,7 +265,13 @@ export function CatalogoCursos() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setFormAberto((prev) => !prev)}
+            onClick={() => {
+              if (formAberto) {
+                fecharFormularioCurso();
+              } else {
+                abrirNovoCurso();
+              }
+            }}
           >
             {formAberto
               ? 'Fechar formulário'
@@ -246,9 +286,11 @@ export function CatalogoCursos() {
         <div className="panel" style={{ marginBottom: '1.25rem' }}>
           <div className="panel-title-row">
             <h2>
-              {isAdminPrincipal
-                ? 'Novo curso no catálogo'
-                : 'Solicitar cadastro de curso (aprovação do Master)'}
+              {editandoCurso
+                ? 'Editando curso'
+                : isAdminPrincipal
+                  ? 'Novo curso no catálogo'
+                  : 'Solicitar cadastro de curso (aprovação do Master)'}
             </h2>
           </div>
           {!isAdminPrincipal && (
@@ -340,15 +382,19 @@ export function CatalogoCursos() {
             <div className="card-actions-row">
               <button type="submit" className="btn btn-primary" disabled={salvandoCurso}>
                 {salvandoCurso
-                  ? 'Enviando...'
-                  : isAdminPrincipal
-                    ? 'Publicar curso'
-                    : 'Enviar para aprovação do Master'}
+                  ? editandoCurso
+                    ? 'Salvando...'
+                    : 'Enviando...'
+                  : editandoCurso
+                    ? 'Salvar alterações'
+                    : isAdminPrincipal
+                      ? 'Publicar curso'
+                      : 'Enviar para aprovação do Master'}
               </button>
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setFormAberto(false)}
+                onClick={fecharFormularioCurso}
               >
                 Cancelar
               </button>
@@ -453,6 +499,15 @@ export function CatalogoCursos() {
                   >
                     Acessar curso
                   </a>
+                  {isAdminPrincipal && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => iniciarEdicaoCurso(curso)}
+                    >
+                      Editar
+                    </button>
+                  )}
                   {isAdmin && (
                     <button
                       type="button"

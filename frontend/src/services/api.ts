@@ -414,6 +414,8 @@ export const api = {
     }),
   criarCurso: (payload: CursoPayload) =>
     request<Curso>('/api/cursos', { method: 'POST', body: payload, auth: true }),
+  atualizarCurso: (id: number, payload: CursoPayload) =>
+    request<Curso>(`/api/cursos/${id}`, { method: 'PUT', body: payload, auth: true }),
   deletarCurso: (id: number) =>
     request<void>(`/api/cursos/${id}`, { method: 'DELETE', auth: true }),
   excluirUsuarioAdmin: (id: number) =>
