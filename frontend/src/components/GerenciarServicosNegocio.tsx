@@ -2,18 +2,17 @@ import { useToast } from '../context/useToast';
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
-  type ChangeEvent,
   type FormEvent
 } from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type { Servico, ServicoPayload } from '../types/api';
 import { normalizeUrlWithHttps } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
-import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
+import { sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
 import { ConfirmModal } from './ConfirmModal';
+import { ImageUploadField } from './ImageUploadField';
 
 const CATEGORIAS_SUGERIDAS = [
   'Alimentação',
@@ -82,7 +81,6 @@ export function GerenciarServicosNegocio({
   useEffect(() => {
     if (erro) toast.error(erro);
   }, [erro, toast]);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -113,9 +111,6 @@ export function GerenciarServicosNegocio({
       descricao: srv.descricao || '',
       imagemUrl: srv.imagemUrl || ''
     });
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   }
 
   function cancelarEdicao() {
@@ -123,28 +118,6 @@ export function GerenciarServicosNegocio({
     setForm(INITIAL_FORM);
     setErro('');
     setCamposErro(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  }
-
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setProcessandoImagem(true);
-    setErro('');
-    try {
-      const optimized = await compressImageFile(file);
-      setForm((prev) => ({ ...prev, imagemUrl: optimized }));
-    } catch (err) {
-      setErro(getErrorMessage(err, 'Erro ao processar a foto do produto/serviço.'));
-    } finally {
-      setProcessandoImagem(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -219,8 +192,6 @@ export function GerenciarServicosNegocio({
     }
   }
 
-  const previewUrl = sanitizeImageUrl(form.imagemUrl);
-  const isUploadedDataUrl = form.imagemUrl.startsWith('data:image/');
 
   return (
     <div className="servicos-manager">
@@ -318,69 +289,21 @@ export function GerenciarServicosNegocio({
           )}
         </div>
 
-        <div className="image-upload-box">
-          <div className="image-upload-header">
-            <strong>Foto do produto ou serviço (opcional)</strong>
-            <span className="field-hint">
-              Aparece na capa do card no catálogo de Serviços.
-            </span>
-          </div>
-
-          {previewUrl && (
-            <div className="image-preview-wrap">
-              <img
-                src={previewUrl}
-                alt="Pré-visualização do serviço"
-                className="image-preview"
-              />
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setForm((prev) => ({ ...prev, imagemUrl: '' }))}
-              >
-                Remover foto
-              </button>
-            </div>
-          )}
-
-          <div className="image-upload-actions">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="file-input-hidden"
-              onChange={handleFileChange}
-            />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={processandoImagem}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {processandoImagem
-                ? 'Otimizando foto...'
-                : previewUrl
-                  ? 'Trocar foto do dispositivo'
-                  : 'Enviar foto do produto/serviço'}
-            </button>
-            <span className="field-hint">PNG, JPG ou WebP</span>
-          </div>
-
-          <label className="image-url-label">
-            Ou cole o link da foto (opcional)
-            <input
-              type="text"
-              value={isUploadedDataUrl ? '' : form.imagemUrl}
-              onChange={(e) => setForm({ ...form, imagemUrl: e.target.value })}
-              placeholder={
-                isUploadedDataUrl
-                  ? 'Foto enviada do dispositivo (clique em Remover para usar link)'
-                  : 'https://exemplo.com/foto-produto.jpg'
-              }
-              disabled={isUploadedDataUrl}
-            />
-          </label>
-        </div>
+        <ImageUploadField
+          value={form.imagemUrl}
+          onChange={(imagemUrl) => setForm((prev) => ({ ...prev, imagemUrl }))}
+          onError={setErro}
+          title="Foto do produto ou serviço (opcional)"
+          hint="Aparece na capa do card no catálogo de Serviços."
+          previewAlt="Pré-visualização do serviço"
+          uploadLabel="Enviar foto do produto/serviço"
+          removeLabel="Remover foto"
+          formatHint="PNG, JPG ou WebP"
+          urlLabel="Ou cole o link da foto (opcional)"
+          urlPlaceholder="https://exemplo.com/foto-produto.jpg"
+          errorFallback="Erro ao processar a foto do produto/serviço."
+          onProcessingChange={setProcessandoImagem}
+        />
 
         <label>
           Título do produto ou serviço

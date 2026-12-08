@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent
 } from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
@@ -28,7 +27,7 @@ import {
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
-import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
+import { sanitizeImageUrl } from '../utils/imageHelpers';
 import { geocodificarEndereco } from '../utils/geoHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -36,6 +35,7 @@ import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { ChatModeracao } from './ChatModeracao';
 import { ConfirmModal } from './ConfirmModal';
 import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
+import { ImageUploadField } from './ImageUploadField';
 import { Pagination } from './Pagination';
 
 const RAMOS_ATUACAO_SUGERIDOS = [
@@ -158,7 +158,6 @@ export function MeusNegocios({
   const [excluindoDiretoEmp, setExcluindoDiretoEmp] = useState(false);
 
   const formPanelRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async (paginaAtual: number) => {
     setLoading(true);
@@ -287,9 +286,6 @@ export function MeusNegocios({
       sitePortfolio: emp.sitePortfolio || '',
       imagemUrl: emp.imagemUrl || ''
     });
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
     if (formPanelRef.current) {
       formPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -301,28 +297,6 @@ export function MeusNegocios({
     setStatusGeoMsg('');
     setErro('');
     setCamposErro(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  }
-
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setProcessandoImagem(true);
-    setErro('');
-    try {
-      const optimized = await compressImageFile(file);
-      setForm((prev) => ({ ...prev, imagemUrl: optimized }));
-    } catch (err) {
-      setErro(getErrorMessage(err, 'Erro ao processar a imagem.'));
-    } finally {
-      setProcessandoImagem(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -453,8 +427,6 @@ export function MeusNegocios({
     }
   }
 
-  const previewUrl = sanitizeImageUrl(normalizeUrlWithHttps(form.imagemUrl));
-  const isUploadedDataUrl = form.imagemUrl.startsWith('data:image/');
   const negociosAprovados = dados.content.filter((e) => e.status === 'APROVADO');
   const totalAvaliacoesRecebidas =
     Object.values(resumosEmp).reduce((acc, r) => acc + (r?.total || 0), 0) +
@@ -525,69 +497,21 @@ export function MeusNegocios({
           )}
 
           <form className="form-stack" onSubmit={handleSubmit}>
-            <div className="image-upload-box">
-              <div className="image-upload-header">
-                <strong>Logo, foto do negócio ou imagem do serviço (opcional)</strong>
-                <span className="field-hint">
-                  Aparece no carrossel de destaques e na capa do seu card no Mural.
-                </span>
-              </div>
-
-              {previewUrl && (
-                <div className="image-preview-wrap">
-                  <img
-                    src={previewUrl}
-                    alt="Pré-visualização da imagem do negócio"
-                    className="image-preview"
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setForm((prev) => ({ ...prev, imagemUrl: '' }))}
-                  >
-                    Remover imagem
-                  </button>
-                </div>
-              )}
-
-              <div className="image-upload-actions">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="file-input-hidden"
-                  onChange={handleFileChange}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={processandoImagem}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {processandoImagem
-                    ? 'Otimizando foto...'
-                    : previewUrl
-                      ? 'Trocar foto do dispositivo'
-                      : 'Enviar foto do dispositivo'}
-                </button>
-                <span className="field-hint">PNG, JPG ou WebP (otimizado automaticamente)</span>
-              </div>
-
-              <label className="image-url-label">
-                Ou cole o link de uma imagem (opcional)
-                <input
-                  type="text"
-                  value={isUploadedDataUrl ? '' : form.imagemUrl}
-                  onChange={(e) => setForm({ ...form, imagemUrl: e.target.value })}
-                  placeholder={
-                    isUploadedDataUrl
-                      ? 'Foto enviada do dispositivo (clique em Remover para usar link)'
-                      : 'https://exemplo.com/foto-do-negocio.jpg'
-                  }
-                  disabled={isUploadedDataUrl}
-                />
-              </label>
-            </div>
+            <ImageUploadField
+              value={form.imagemUrl}
+              onChange={(imagemUrl) => setForm((prev) => ({ ...prev, imagemUrl }))}
+              onError={setErro}
+              title="Logo, foto do negócio ou imagem do serviço (opcional)"
+              hint="Aparece no carrossel de destaques e na capa do seu card no Mural."
+              previewAlt="Pré-visualização da imagem do negócio"
+              uploadLabel="Enviar foto do dispositivo"
+              removeLabel="Remover imagem"
+              formatHint="PNG, JPG ou WebP (otimizado automaticamente)"
+              urlLabel="Ou cole o link de uma imagem (opcional)"
+              urlPlaceholder="https://exemplo.com/foto-do-negocio.jpg"
+              errorFallback="Erro ao processar a imagem."
+              onProcessingChange={setProcessandoImagem}
+            />
 
             <label>
               Seu nome
