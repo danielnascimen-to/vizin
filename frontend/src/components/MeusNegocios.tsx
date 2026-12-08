@@ -49,7 +49,7 @@ const RAMOS_ATUACAO_SUGERIDOS = [
   'Artesanato e Decoração',
   'Serviços Gerais e Reparos',
   'Aulas Particulares e Reforço',
-  'Saúde e Bem-estar',
+  'Bem-estar e Cuidados Pessoais',
   'Pet Shop e Cuidados Animais',
   'Eventos e Fotografia',
   'Consultoria e Finanças',

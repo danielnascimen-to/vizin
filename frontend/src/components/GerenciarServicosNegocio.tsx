@@ -26,7 +26,7 @@ const CATEGORIAS_SUGERIDAS = [
   'Consultoria e Administração',
   'Aulas e Reforço',
   'Artesanato',
-  'Saúde e Bem-estar',
+  'Bem-estar e Cuidados Pessoais',
   'Pet e Animais',
   'Eventos e Fotografia',
   'Serviços Gerais'
