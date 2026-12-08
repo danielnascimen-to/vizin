@@ -1,24 +1,21 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../context/useToast';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState
-} from 'react';
+import { useMeusNegocios } from '../hooks/useMeusNegocios';
+import { useResumosAvaliacoes } from '../hooks/useResumosAvaliacoes';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type {
   AvaliacaoResumo,
   Empreendedor,
   EmpreendedorPayload,
-  NotificacaoItem,
-  PaginaResponse,
-  Servico,
-  SolicitacaoExclusaoNegocio,
-  TipoAvaliacao
+  NotificacaoItem
 } from '../types/api';
 import { mergeUnique } from '../utils/filterHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
-import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
+import {
+  AcompanhamentoAvaliacoesPanel,
+  type AvaliacaoAlvoPainel
+} from './AcompanhamentoAvaliacoesPanel';
+import { AvaliacoesModal } from './AvaliacoesModal';
 import { ConfirmModal } from './ConfirmModal';
 import { EmpreendedorForm } from './EmpreendedorForm';
 import { NegocioCard } from './NegocioCard';
@@ -42,14 +39,6 @@ const RAMOS_ATUACAO_SUGERIDOS = [
   'Comércio de Bairro'
 ];
 
-interface AvaliacaoAlvoPainel {
-  tipo: TipoAvaliacao;
-  id: number;
-  titulo: string;
-  subtitulo?: string;
-  donoUsuarioId?: number | null;
-}
-
 interface MeusNegociosProps {
   unreadMap?: Record<number, NotificacaoItem>;
   onMarcarLida?: (empreendedorId: number, ultimaMensagemId: number) => void;
@@ -67,30 +56,10 @@ export function MeusNegocios({
   const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
   const [servicosAbertoId, setServicosAbertoId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState<PaginaResponse<Empreendedor>>({
-    content: [],
-    page: 0,
-    totalPages: 0,
-    totalElements: 0
-  });
-  const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
-  const toast = useToast();
-  useEffect(() => {
-    if (sucesso) toast.success(sucesso);
-  }, [sucesso, toast]);
-  useEffect(() => {
-    if (erro) toast.error(erro);
-  }, [erro, toast]);
-
-  const [resumosEmp, setResumosEmp] = useState<Record<number, AvaliacaoResumo>>({});
-  const [resumosSrv, setResumosSrv] = useState<Record<number, AvaliacaoResumo>>({});
-  const [meusServicos, setMeusServicos] = useState<Servico[]>([]);
-  const [loadingAvaliacoes, setLoadingAvaliacoes] = useState(false);
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<AvaliacaoAlvoPainel | null>(null);
-  const [exclusoesNegocio, setExclusoesNegocio] = useState<SolicitacaoExclusaoNegocio[]>([]);
   const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<{
     emp: Empreendedor;
     motivo: string;
@@ -100,90 +69,36 @@ export function MeusNegocios({
   const [excluindoDiretoEmp, setExcluindoDiretoEmp] = useState(false);
 
   const formPanelRef = useRef<HTMLDivElement | null>(null);
+  const toast = useToast();
 
-  const carregar = useCallback(async (paginaAtual: number) => {
-    setLoading(true);
-    setErro('');
-    try {
-      const [res, excl] = await Promise.all([
-        api.listarMeusEmpreendedores({ page: paginaAtual, size: 12 }),
-        api.listarMinhasExclusoesNegocio().catch(() => [] as SolicitacaoExclusaoNegocio[])
-      ]);
-      setDados(res);
-      setExclusoesNegocio(Array.isArray(excl) ? excl : []);
-    } catch (err) {
-      setErro(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const {
+    dados,
+    exclusoesNegocio,
+    loading,
+    erro: erroCarregamento,
+    recarregar
+  } = useMeusNegocios(page);
 
-  useEffect(() => {
-    carregar(page);
-  }, [carregar, page]);
+  const {
+    resumosEmp,
+    resumosSrv,
+    meusServicos,
+    loadingAvaliacoes,
+    totalAvaliacoesRecebidas,
+    atualizarResumo
+  } = useResumosAvaliacoes(dados.content);
 
   useEffect(() => {
-    let ativo = true;
-    const aprovados = dados.content.filter((e) => e.status === 'APROVADO');
+    if (erroCarregamento) setErro(erroCarregamento);
+  }, [erroCarregamento]);
 
-    if (aprovados.length === 0) {
-      setResumosEmp({});
-      setResumosSrv({});
-      setMeusServicos([]);
-      setLoadingAvaliacoes(false);
-      return;
-    }
+  useEffect(() => {
+    if (sucesso) toast.success(sucesso);
+  }, [sucesso, toast]);
 
-    setLoadingAvaliacoes(true);
-    const empIds = aprovados.map((e) => e.id);
-
-    Promise.all([
-      api.listarResumosAvaliacoes('EMPREENDEDOR', empIds).catch(() => ({})),
-      Promise.all(
-        empIds.map((empId) =>
-          api
-            .listarServicos({ empreendedorId: empId, page: 0, size: 50 })
-            .then((res) => res?.content || [])
-            .catch(() => [] as Servico[])
-        )
-      )
-    ])
-      .then(async ([mapaEmp, listasServicos]) => {
-        if (!ativo) return;
-
-        const convEmp: Record<number, AvaliacaoResumo> = {};
-        for (const [k, v] of Object.entries(mapaEmp || {})) {
-          convEmp[Number(k)] = v as AvaliacaoResumo;
-        }
-        setResumosEmp(convEmp);
-
-        const todosServicos = listasServicos.flat();
-        setMeusServicos(todosServicos);
-
-        if (todosServicos.length > 0) {
-          const srvIds = todosServicos.map((s) => s.id);
-          const mapaSrv = await api
-            .listarResumosAvaliacoes('SERVICO', srvIds)
-            .catch(() => ({}));
-          if (!ativo) return;
-
-          const convSrv: Record<number, AvaliacaoResumo> = {};
-          for (const [k, v] of Object.entries(mapaSrv || {})) {
-            convSrv[Number(k)] = v as AvaliacaoResumo;
-          }
-          setResumosSrv(convSrv);
-        } else {
-          setResumosSrv({});
-        }
-      })
-      .finally(() => {
-        if (ativo) setLoadingAvaliacoes(false);
-      });
-
-    return () => {
-      ativo = false;
-    };
-  }, [dados.content]);
+  useEffect(() => {
+    if (erro) toast.error(erro);
+  }, [erro, toast]);
 
   useEffect(() => {
     if (chatInicialId) {
@@ -192,19 +107,13 @@ export function MeusNegocios({
     }
   }, [chatInicialId, onConsumeChatInicial]);
 
-  const fecharAvaliacoes = useCallback(() => {
-    setAvaliacaoAlvo(null);
-  }, []);
+  const fecharAvaliacoes = useCallback(() => setAvaliacaoAlvo(null), []);
 
   const handleResumoAtualizado = useCallback(
     (alvoId: number, resumo: AvaliacaoResumo) => {
-      if (avaliacaoAlvo?.tipo === 'SERVICO') {
-        setResumosSrv((prev) => ({ ...prev, [alvoId]: resumo }));
-      } else {
-        setResumosEmp((prev) => ({ ...prev, [alvoId]: resumo }));
-      }
+      atualizarResumo(avaliacaoAlvo?.tipo === 'SERVICO' ? 'SERVICO' : 'EMPREENDEDOR', alvoId, resumo);
     },
-    [avaliacaoAlvo?.tipo]
+    [avaliacaoAlvo?.tipo, atualizarResumo]
   );
 
   function iniciarEdicao(emp: Empreendedor) {
@@ -212,9 +121,7 @@ export function MeusNegocios({
     setCamposErro(null);
     setSucesso('');
     setEditando(emp);
-    if (formPanelRef.current) {
-      formPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function cancelarEdicao() {
@@ -227,7 +134,6 @@ export function MeusNegocios({
     setErro('');
     setCamposErro(null);
     setSucesso('');
-
     try {
       if (editando) {
         const atualizado = await api.atualizarEmpreendedor(editando.id, payload);
@@ -237,7 +143,7 @@ export function MeusNegocios({
             ? `Negócio "${atualizado.nomeNegocio}" atualizado e publicado no mural!`
             : `Alterações em "${atualizado.nomeNegocio}" enviadas para nova análise (status: PENDENTE).`
         );
-        await carregar(page);
+        await recarregar(page);
       } else {
         const criado = await api.criarEmpreendedor(payload);
         setSucesso(
@@ -246,7 +152,7 @@ export function MeusNegocios({
             : `Negócio "${criado.nomeNegocio}" enviado para moderação (status: PENDENTE).`
         );
         setPage(0);
-        await carregar(0);
+        await recarregar(0);
       }
       return true;
     } catch (err) {
@@ -264,15 +170,11 @@ export function MeusNegocios({
     try {
       const alvo = confirmExclusaoDiretaEmp;
       await api.deletarEmpreendedor(alvo.id);
-      if (editando?.id === alvo.id) {
-        setEditando(null);
-      }
-      if (chatAbertoId === alvo.id) {
-        setChatAbertoId(null);
-      }
+      if (editando?.id === alvo.id) setEditando(null);
+      if (chatAbertoId === alvo.id) setChatAbertoId(null);
       setConfirmExclusaoDiretaEmp(null);
       setSucesso(`Negócio "${alvo.nomeNegocio}" excluído com sucesso.`);
-      await carregar(page);
+      await recarregar(page);
     } catch (err) {
       setErro(getErrorMessage(err));
       setConfirmExclusaoDiretaEmp(null);
@@ -298,7 +200,7 @@ export function MeusNegocios({
       setSucesso(
         `Solicitação de exclusão de "${emp.nomeNegocio}" enviada para aprovação da moderação.`
       );
-      await carregar(page);
+      await recarregar(page);
     } catch (err) {
       setErro(getErrorMessage(err));
       setConfirmExclusaoEmp(null);
@@ -308,9 +210,6 @@ export function MeusNegocios({
   }
 
   const negociosAprovados = dados.content.filter((e) => e.status === 'APROVADO');
-  const totalAvaliacoesRecebidas =
-    Object.values(resumosEmp).reduce((acc, r) => acc + (r?.total || 0), 0) +
-    Object.values(resumosSrv).reduce((acc, r) => acc + (r?.total || 0), 0);
 
   return (
     <section className="section">
@@ -324,22 +223,11 @@ export function MeusNegocios({
       </div>
 
       <div className="two-col-layout">
-        <div
-          ref={formPanelRef}
-          className={editando ? 'panel panel-editing' : 'panel'}
-        >
+        <div ref={formPanelRef} className={editando ? 'panel panel-editing' : 'panel'}>
           <div className="panel-title-row">
-            <h2>
-              {editando
-                ? `Editando: ${editando.nomeNegocio}`
-                : 'Cadastrar novo negócio'}
-            </h2>
+            <h2>{editando ? `Editando: ${editando.nomeNegocio}` : 'Cadastrar novo negócio'}</h2>
             {editando && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={cancelarEdicao}
-              >
+              <button type="button" className="btn btn-ghost btn-sm" onClick={cancelarEdicao}>
                 Cancelar
               </button>
             )}
@@ -381,14 +269,8 @@ export function MeusNegocios({
             onSubmit={handleSalvarNegocio}
             onCancel={cancelarEdicao}
             onError={setErro}
-            ramoOptions={mergeUnique(
-              dados.content.map((e) => e.ramoAtuacao),
-              RAMOS_ATUACAO_SUGERIDOS
-            )}
-            localizacaoOptions={mergeUnique(
-              dados.content.map((e) => e.localizacao),
-              LOCALIZACOES_NITEROI_REGIAO
-            )}
+            ramoOptions={mergeUnique(dados.content.map((e) => e.ramoAtuacao), RAMOS_ATUACAO_SUGERIDOS)}
+            localizacaoOptions={mergeUnique(dados.content.map((e) => e.localizacao), LOCALIZACOES_NITEROI_REGIAO)}
           />
         </div>
 
@@ -413,9 +295,7 @@ export function MeusNegocios({
                     chatAberto={chatAbertoId === emp.id}
                     onEditar={iniciarEdicao}
                     onAbrirChat={(id) => setChatAbertoId(chatAbertoId === id ? null : id)}
-                    onAbrirServicos={(id) =>
-                      setServicosAbertoId(servicosAbertoId === id ? null : id)
-                    }
+                    onAbrirServicos={(id) => setServicosAbertoId(servicosAbertoId === id ? null : id)}
                     onAbrirAvaliacoes={(alvo) =>
                       setAvaliacaoAlvo({
                         tipo: 'EMPREENDEDOR',
@@ -425,9 +305,7 @@ export function MeusNegocios({
                         donoUsuarioId: alvo.usuarioId
                       })
                     }
-                    onSolicitarExclusao={(alvo, motivo) =>
-                      setConfirmExclusaoEmp({ emp: alvo, motivo })
-                    }
+                    onSolicitarExclusao={(alvo, motivo) => setConfirmExclusaoEmp({ emp: alvo, motivo })}
                     onExcluirDireto={(alvo) => setConfirmExclusaoDiretaEmp(alvo)}
                     onMensagensLidas={onMarcarLida}
                     onErro={setErro}
@@ -445,117 +323,15 @@ export function MeusNegocios({
         </div>
       </div>
 
-      {negociosAprovados.length > 0 && (
-        <div className="panel reviews-tracking-panel">
-          <div className="reviews-panel-header">
-            <div className="reviews-panel-copy">
-              <h2>Acompanhamento de Avaliações</h2>
-              <p className="card-subtitle">
-                Visualize notas e comentários recebidos nos seus negócios e serviços, ou solicite revisão à moderação.
-              </p>
-            </div>
-            <span className="badge badge-ramo reviews-total-pill">
-              {totalAvaliacoesRecebidas}{' '}
-              {totalAvaliacoesRecebidas === 1 ? 'avaliação recebida' : 'avaliações recebidas'}
-            </span>
-          </div>
-
-          {loadingAvaliacoes ? (
-            <div className="state-box">Carregando resumo das avaliações...</div>
-          ) : (
-            <div className="stack-list">
-              {negociosAprovados.map((emp) => {
-                const resumo = resumosEmp[emp.id];
-                const servicosDoNegocio = meusServicos.filter(
-                  (s) => s.empreendedorId === emp.id
-                );
-
-                return (
-                  <article key={`rev-emp-${emp.id}`} className="list-card review-track-card">
-                    <div className="review-track-row">
-                      <div className="review-track-info">
-                        <strong>{emp.nomeNegocio}</strong>
-                        <span className="small-meta">Negócio • {emp.ramoAtuacao}</span>
-                      </div>
-                      <div className="review-track-actions">
-                        <RatingPill
-                          resumo={resumo}
-                          onClick={() =>
-                            setAvaliacaoAlvo({
-                              tipo: 'EMPREENDEDOR',
-                              id: emp.id,
-                              titulo: emp.nomeNegocio,
-                              subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
-                              donoUsuarioId: emp.usuarioId
-                            })
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() =>
-                            setAvaliacaoAlvo({
-                              tipo: 'EMPREENDEDOR',
-                              id: emp.id,
-                              titulo: emp.nomeNegocio,
-                              subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
-                              donoUsuarioId: emp.usuarioId
-                            })
-                          }
-                        >
-                          Ver comentários
-                        </button>
-                      </div>
-                    </div>
-
-                    {servicosDoNegocio.length > 0 && (
-                      <div className="servicos-mini-list" style={{ marginTop: '0.75rem' }}>
-                        {servicosDoNegocio.map((srv) => (
-                          <div key={`rev-srv-${srv.id}`} className="servico-mini-item review-track-row">
-                            <div className="review-track-info">
-                              <strong>{srv.titulo}</strong>
-                              <span className="small-meta">Serviço • {srv.categoria}</span>
-                            </div>
-                            <div className="review-track-actions">
-                              <RatingPill
-                                resumo={resumosSrv[srv.id]}
-                                onClick={() =>
-                                  setAvaliacaoAlvo({
-                                    tipo: 'SERVICO',
-                                    id: srv.id,
-                                    titulo: srv.titulo,
-                                    subtitulo: `${srv.nomeNegocio} • ${srv.categoria}`,
-                                    donoUsuarioId: emp.usuarioId
-                                  })
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() =>
-                                  setAvaliacaoAlvo({
-                                    tipo: 'SERVICO',
-                                    id: srv.id,
-                                    titulo: srv.titulo,
-                                    subtitulo: `${srv.nomeNegocio} • ${srv.categoria}`,
-                                    donoUsuarioId: emp.usuarioId
-                                  })
-                                }
-                              >
-                                Comentários
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      <AcompanhamentoAvaliacoesPanel
+        negociosAprovados={negociosAprovados}
+        resumosEmp={resumosEmp}
+        resumosSrv={resumosSrv}
+        meusServicos={meusServicos}
+        loading={loadingAvaliacoes}
+        totalAvaliacoesRecebidas={totalAvaliacoesRecebidas}
+        onSelecionarAlvo={setAvaliacaoAlvo}
+      />
 
       <AvaliacoesModal
         alvo={avaliacaoAlvo}
