@@ -3,8 +3,7 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
-  type FormEvent
+  useState
 } from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type {
@@ -15,20 +14,13 @@ import type {
   PaginaResponse,
   Servico,
   SolicitacaoExclusaoNegocio,
-  TipoAtendimento,
   TipoAvaliacao
 } from '../types/api';
-import {
-  normalizeUrlWithHttps,
-  TIPO_ATENDIMENTO_OPTIONS
-} from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
-import { geocodificarEndereco } from '../utils/geoHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
-import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { ConfirmModal } from './ConfirmModal';
-import { ImageUploadField } from './ImageUploadField';
+import { EmpreendedorForm } from './EmpreendedorForm';
 import { NegocioCard } from './NegocioCard';
 import { Pagination } from './Pagination';
 
@@ -50,23 +42,6 @@ const RAMOS_ATUACAO_SUGERIDOS = [
   'Comércio de Bairro'
 ];
 
-interface EmpreendedorFormState {
-  nome: string;
-  nomeNegocio: string;
-  ramoAtuacao: string;
-  telefone: string;
-  email: string;
-  localizacao: string;
-  enderecoCompleto: string;
-  exibirEnderecoCompleto: boolean;
-  latitude: number | null;
-  longitude: number | null;
-  tipoAtendimento: TipoAtendimento;
-  instagram: string;
-  sitePortfolio: string;
-  imagemUrl: string;
-}
-
 interface AvaliacaoAlvoPainel {
   tipo: TipoAvaliacao;
   id: number;
@@ -74,23 +49,6 @@ interface AvaliacaoAlvoPainel {
   subtitulo?: string;
   donoUsuarioId?: number | null;
 }
-
-const INITIAL_FORM: EmpreendedorFormState = {
-  nome: '',
-  nomeNegocio: '',
-  ramoAtuacao: '',
-  telefone: '',
-  email: '',
-  localizacao: 'Icaraí - Niterói/RJ',
-  enderecoCompleto: '',
-  exibirEnderecoCompleto: false,
-  latitude: null,
-  longitude: null,
-  tipoAtendimento: 'PRESENCIAL',
-  instagram: '',
-  sitePortfolio: '',
-  imagemUrl: ''
-};
 
 interface MeusNegociosProps {
   unreadMap?: Record<number, NotificacaoItem>;
@@ -105,7 +63,6 @@ export function MeusNegocios({
   chatInicialId,
   onConsumeChatInicial
 }: MeusNegociosProps) {
-  const [form, setForm] = useState<EmpreendedorFormState>(INITIAL_FORM);
   const [editando, setEditando] = useState<Empreendedor | null>(null);
   const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
   const [servicosAbertoId, setServicosAbertoId] = useState<number | null>(null);
@@ -117,10 +74,6 @@ export function MeusNegocios({
     totalElements: 0
   });
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [processandoImagem, setProcessandoImagem] = useState(false);
-  const [geocodificando, setGeocodificando] = useState(false);
-  const [statusGeoMsg, setStatusGeoMsg] = useState('');
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
@@ -259,22 +212,6 @@ export function MeusNegocios({
     setCamposErro(null);
     setSucesso('');
     setEditando(emp);
-    setForm({
-      nome: emp.nome || '',
-      nomeNegocio: emp.nomeNegocio || '',
-      ramoAtuacao: emp.ramoAtuacao || '',
-      telefone: emp.telefone || '',
-      email: emp.email || '',
-      localizacao: emp.localizacao || 'Niterói/RJ',
-      enderecoCompleto: emp.enderecoCompleto || '',
-      exibirEnderecoCompleto: Boolean(emp.exibirEnderecoCompleto),
-      latitude: typeof emp.latitude === 'number' ? emp.latitude : null,
-      longitude: typeof emp.longitude === 'number' ? emp.longitude : null,
-      tipoAtendimento: emp.tipoAtendimento || 'PRESENCIAL',
-      instagram: emp.instagram || '',
-      sitePortfolio: emp.sitePortfolio || '',
-      imagemUrl: emp.imagemUrl || ''
-    });
     if (formPanelRef.current) {
       formPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -282,61 +219,19 @@ export function MeusNegocios({
 
   function cancelarEdicao() {
     setEditando(null);
-    setForm(INITIAL_FORM);
-    setStatusGeoMsg('');
     setErro('');
     setCamposErro(null);
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!form.ramoAtuacao.trim()) {
-      setErro('Selecione ou informe o ramo de atuação do seu negócio.');
-      return;
-    }
-    if (!form.localizacao.trim()) {
-      setErro('Selecione ou informe a localização (bairro/cidade) do seu negócio.');
-      return;
-    }
-    setSaving(true);
+  async function handleSalvarNegocio(payload: EmpreendedorPayload): Promise<boolean> {
     setErro('');
     setCamposErro(null);
     setSucesso('');
 
     try {
-      let latFinal = form.latitude;
-      let lngFinal = form.longitude;
-      const enderecoLimpo = form.enderecoCompleto.trim();
-
-      if (form.exibirEnderecoCompleto && !enderecoLimpo) {
-        setErro('Informe o endereço completo (rua e número) ou selecione a opção "Apenas bairro".');
-        setSaving(false);
-        return;
-      }
-
-      if (form.exibirEnderecoCompleto && enderecoLimpo && (latFinal === null || lngFinal === null)) {
-        const geo = await geocodificarEndereco(enderecoLimpo, form.localizacao);
-        if (geo) {
-          latFinal = geo.lat;
-          lngFinal = geo.lng;
-        }
-      }
-
-      const payload: EmpreendedorPayload = {
-        ...form,
-        enderecoCompleto: enderecoLimpo || null,
-        exibirEnderecoCompleto: form.exibirEnderecoCompleto,
-        latitude: form.exibirEnderecoCompleto ? latFinal : null,
-        longitude: form.exibirEnderecoCompleto ? lngFinal : null,
-        instagram: form.instagram.trim() || null,
-        sitePortfolio: normalizeUrlWithHttps(form.sitePortfolio),
-        imagemUrl: normalizeUrlWithHttps(form.imagemUrl)
-      };
-
       if (editando) {
         const atualizado = await api.atualizarEmpreendedor(editando.id, payload);
         setEditando(null);
-        setForm(INITIAL_FORM);
         setSucesso(
           atualizado.status === 'APROVADO'
             ? `Negócio "${atualizado.nomeNegocio}" atualizado e publicado no mural!`
@@ -345,7 +240,6 @@ export function MeusNegocios({
         await carregar(page);
       } else {
         const criado = await api.criarEmpreendedor(payload);
-        setForm(INITIAL_FORM);
         setSucesso(
           criado.status === 'APROVADO'
             ? `Negócio "${criado.nomeNegocio}" publicado no mural!`
@@ -354,11 +248,11 @@ export function MeusNegocios({
         setPage(0);
         await carregar(0);
       }
+      return true;
     } catch (err) {
       setErro(getErrorMessage(err));
       setCamposErro(err instanceof ApiError ? err.campos : null);
-    } finally {
-      setSaving(false);
+      return false;
     }
   }
 
@@ -372,7 +266,6 @@ export function MeusNegocios({
       await api.deletarEmpreendedor(alvo.id);
       if (editando?.id === alvo.id) {
         setEditando(null);
-        setForm(INITIAL_FORM);
       }
       if (chatAbertoId === alvo.id) {
         setChatAbertoId(null);
@@ -483,242 +376,20 @@ export function MeusNegocios({
             </div>
           )}
 
-          <form className="form-stack" onSubmit={handleSubmit}>
-            <ImageUploadField
-              value={form.imagemUrl}
-              onChange={(imagemUrl) => setForm((prev) => ({ ...prev, imagemUrl }))}
-              onError={setErro}
-              title="Logo, foto do negócio ou imagem do serviço (opcional)"
-              hint="Aparece no carrossel de destaques e na capa do seu card no Mural."
-              previewAlt="Pré-visualização da imagem do negócio"
-              uploadLabel="Enviar foto do dispositivo"
-              removeLabel="Remover imagem"
-              formatHint="PNG, JPG ou WebP (otimizado automaticamente)"
-              urlLabel="Ou cole o link de uma imagem (opcional)"
-              urlPlaceholder="https://exemplo.com/foto-do-negocio.jpg"
-              errorFallback="Erro ao processar a imagem."
-              onProcessingChange={setProcessandoImagem}
-            />
-
-            <label>
-              Seu nome
-              <input
-                required
-                value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                placeholder="Nome do responsável"
-              />
-            </label>
-            <label>
-              Nome do negócio
-              <input
-                required
-                value={form.nomeNegocio}
-                onChange={(e) => setForm({ ...form, nomeNegocio: e.target.value })}
-                placeholder="Ex: Café da Praia"
-              />
-            </label>
-            <label>
-              Ramo de atuação
-              <AutocompleteInput
-                ariaLabel="Ramo de atuação do negócio"
-                placeholder="Clique para ver opções ou digite o ramo..."
-                value={form.ramoAtuacao}
-                options={mergeUnique(
-                  dados.content.map((e) => e.ramoAtuacao),
-                  RAMOS_ATUACAO_SUGERIDOS
-                )}
-                onChange={(val) => setForm((prev) => ({ ...prev, ramoAtuacao: val }))}
-              />
-            </label>
-            <label>
-              Tipo de atendimento
-              <select
-                value={form.tipoAtendimento}
-                onChange={(e) =>
-                  setForm({ ...form, tipoAtendimento: e.target.value as TipoAtendimento })
-                }
-              >
-                {TIPO_ATENDIMENTO_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Telefone / WhatsApp comercial
-              <input
-                required
-                value={form.telefone}
-                onChange={(e) => setForm({ ...form, telefone: e.target.value })}
-                placeholder="(21) 99999-0000"
-              />
-            </label>
-            <label>
-              E-mail comercial
-              <input
-                type="email"
-                required
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="contato@seunegocio.com"
-              />
-              <span className="field-hint">
-                E-mail comercial exibido no mural para contato dos clientes.
-              </span>
-            </label>
-            <label>
-              Bairro / Área de atendimento
-              <AutocompleteInput
-                ariaLabel="Localização ou bairro em Niterói e região"
-                placeholder="Clique para escolher bairro de Niterói e região ou digite..."
-                value={form.localizacao}
-                options={mergeUnique(
-                  dados.content.map((e) => e.localizacao),
-                  LOCALIZACOES_NITEROI_REGIAO
-                )}
-                onChange={(val) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    localizacao: val,
-                    latitude: prev.exibirEnderecoCompleto ? null : prev.latitude,
-                    longitude: prev.exibirEnderecoCompleto ? null : prev.longitude
-                  }))
-                }
-              />
-            </label>
-
-            <div className="address-visibility-box">
-              <strong>Exibição no Mural e no Mapa</strong>
-              <span className="field-hint">
-                Escolha se os clientes verão apenas o bairro (mais privacidade) ou seu endereço completo com pino exato no mapa.
-              </span>
-              <div className="mode-switch address-mode-switch">
-                <button
-                  type="button"
-                  className={!form.exibirEnderecoCompleto ? 'active' : ''}
-                  onClick={() => {
-                    setForm((prev) => ({ ...prev, exibirEnderecoCompleto: false }));
-                    setStatusGeoMsg('');
-                  }}
-                >
-                  Apenas bairro
-                </button>
-                <button
-                  type="button"
-                  className={form.exibirEnderecoCompleto ? 'active' : ''}
-                  onClick={() => setForm((prev) => ({ ...prev, exibirEnderecoCompleto: true }))}
-                >
-                  Endereço completo
-                </button>
-              </div>
-
-              {form.exibirEnderecoCompleto && (
-                <div className="form-stack" style={{ marginTop: '0.65rem' }}>
-                  <label>
-                    Endereço completo (rua, número, complemento)
-                    <input
-                      type="text"
-                      required
-                      maxLength={220}
-                      value={form.enderecoCompleto}
-                      onChange={(e) => {
-                        setForm((prev) => ({
-                          ...prev,
-                          enderecoCompleto: e.target.value,
-                          latitude: null,
-                          longitude: null
-                        }));
-                        setStatusGeoMsg('');
-                      }}
-                      placeholder="Ex: Rua Moreira César, 250 - Loja 4"
-                    />
-                  </label>
-                  <div className="address-geo-row">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={geocodificando || !form.enderecoCompleto.trim()}
-                      onClick={async () => {
-                        setGeocodificando(true);
-                        setStatusGeoMsg('');
-                        try {
-                          const res = await geocodificarEndereco(
-                            form.enderecoCompleto,
-                            form.localizacao
-                          );
-                          if (res) {
-                            setForm((prev) => ({
-                              ...prev,
-                              latitude: res.lat,
-                              longitude: res.lng
-                            }));
-                            setStatusGeoMsg(`Pino exato encontrado no mapa (${res.lat.toFixed(4)}, ${res.lng.toFixed(4)}).`);
-                            toast.success('Endereço localizado no mapa!');
-                          } else {
-                            setStatusGeoMsg(
-                              'Não foi possível encontrar o número exato; o mapa usará o centro do bairro informado.'
-                            );
-                            toast.warning('Endereço não encontrado exatamente; usaremos o centro do bairro.');
-                          }
-                        } finally {
-                          setGeocodificando(false);
-                        }
-                      }}
-                    >
-                      {geocodificando ? 'Buscando no mapa...' : 'Localizar endereço no mapa'}
-                    </button>
-                    {form.latitude !== null && form.longitude !== null && (
-                      <span className="badge badge-approved">Pino exato pronto</span>
-                    )}
-                  </div>
-                  {statusGeoMsg && <span className="field-hint">{statusGeoMsg}</span>}
-                </div>
-              )}
-            </div>
-            <label>
-              Instagram (opcional)
-              <input
-                value={form.instagram}
-                onChange={(e) => setForm({ ...form, instagram: e.target.value })}
-                placeholder="@seunegocio"
-              />
-            </label>
-            <label>
-              Site ou Portfólio (opcional)
-              <input
-                type="text"
-                value={form.sitePortfolio}
-                onChange={(e) => setForm({ ...form, sitePortfolio: e.target.value })}
-                placeholder="seunegocio.com.br"
-              />
-            </label>
-
-            <div className="card-actions-row">
-              <button
-                type="submit"
-                className="btn btn-primary btn-full"
-                disabled={saving || processandoImagem}
-              >
-                {saving
-                  ? 'Enviando...'
-                  : editando
-                    ? 'Salvar e reenviar para moderação'
-                    : 'Enviar para moderação'}
-              </button>
-              {editando && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-full"
-                  disabled={saving}
-                  onClick={cancelarEdicao}
-                >
-                  Cancelar edição
-                </button>
-              )}
-            </div>
-          </form>
+          <EmpreendedorForm
+            editando={editando}
+            onSubmit={handleSalvarNegocio}
+            onCancel={cancelarEdicao}
+            onError={setErro}
+            ramoOptions={mergeUnique(
+              dados.content.map((e) => e.ramoAtuacao),
+              RAMOS_ATUACAO_SUGERIDOS
+            )}
+            localizacaoOptions={mergeUnique(
+              dados.content.map((e) => e.localizacao),
+              LOCALIZACOES_NITEROI_REGIAO
+            )}
+          />
         </div>
 
         <div className="panel">
