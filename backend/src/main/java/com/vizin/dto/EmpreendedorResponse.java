@@ -31,7 +31,7 @@ public record EmpreendedorResponse(
         Long donoId = e.getUsuario() != null ? e.getUsuario().getId() : null;
         String motivoVisivel = exibirDadosPrivados ? e.getMotivoRejeicao() : null;
 
-        boolean podeVerEnderecoExato = e.isExibirEnderecoCompleto() || exibirDadosPrivados;
+        boolean podeVerEnderecoExato = e.isExibirEnderecoCompleto();
         String enderecoVisivel = podeVerEnderecoExato ? e.getEnderecoCompleto() : null;
         Double latVisivel = podeVerEnderecoExato ? e.getLatitude() : null;
         Double lngVisivel = podeVerEnderecoExato ? e.getLongitude() : null;

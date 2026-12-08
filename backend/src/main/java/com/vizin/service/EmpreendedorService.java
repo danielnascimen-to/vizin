@@ -43,6 +43,10 @@ public class EmpreendedorService {
     private static final Pattern SAFE_DATA_IMAGE_PATTERN = Pattern.compile(
             "^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$"
     );
+    private static final double LAT_MIN_REGIAO = -23.1;
+    private static final double LAT_MAX_REGIAO = -22.6;
+    private static final double LNG_MIN_REGIAO = -43.8;
+    private static final double LNG_MAX_REGIAO = -42.5;
 
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
@@ -349,26 +353,41 @@ public class EmpreendedorService {
         entity.setEmail(emailNormalizado);
         entity.setLocalizacao(request.localizacao().trim());
         boolean exibirEndereco = Boolean.TRUE.equals(request.exibirEnderecoCompleto());
-        String enderecoLimpo = (request.enderecoCompleto() == null || request.enderecoCompleto().isBlank())
-                ? null
-                : request.enderecoCompleto().trim();
-        if (exibirEndereco && enderecoLimpo == null) {
-            throw new IllegalArgumentException(
-                    "Informe o endereço completo (rua e número) ou selecione a opção de exibir apenas o bairro."
-            );
-        }
-        Double lat = request.latitude();
-        Double lng = request.longitude();
-        if ((lat == null) != (lng == null)) {
-            throw new IllegalArgumentException("Coordenadas geográficas incompletas.");
-        }
-        if (lat != null && (lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0)) {
-            throw new IllegalArgumentException("Coordenadas geográficas fora do intervalo válido.");
-        }
-        entity.setEnderecoCompleto(enderecoLimpo);
         entity.setExibirEnderecoCompleto(exibirEndereco);
-        entity.setLatitude(enderecoLimpo != null ? lat : null);
-        entity.setLongitude(enderecoLimpo != null ? lng : null);
+
+        if (!exibirEndereco) {
+            entity.setEnderecoCompleto(null);
+            entity.setLatitude(null);
+            entity.setLongitude(null);
+        } else {
+            String enderecoLimpo = (request.enderecoCompleto() == null || request.enderecoCompleto().isBlank())
+                    ? null
+                    : request.enderecoCompleto().trim();
+            if (enderecoLimpo == null) {
+                throw new IllegalArgumentException(
+                        "Informe o endereço completo (rua e número) ou selecione a opção de exibir apenas o bairro."
+                );
+            }
+            Double lat = request.latitude();
+            Double lng = request.longitude();
+            if ((lat == null) != (lng == null)) {
+                throw new IllegalArgumentException("Coordenadas geográficas incompletas.");
+            }
+            if (lat != null) {
+                if (lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0) {
+                    throw new IllegalArgumentException("Coordenadas geográficas fora do intervalo válido.");
+                }
+                if (lat < LAT_MIN_REGIAO || lat > LAT_MAX_REGIAO
+                        || lng < LNG_MIN_REGIAO || lng > LNG_MAX_REGIAO) {
+                    throw new IllegalArgumentException(
+                            "Coordenadas fora da área de cobertura (Niterói e região metropolitana do Rio de Janeiro)."
+                    );
+                }
+            }
+            entity.setEnderecoCompleto(enderecoLimpo);
+            entity.setLatitude(lat);
+            entity.setLongitude(lng);
+        }
         entity.setTipoAtendimento(
                 request.tipoAtendimento() != null ? request.tipoAtendimento() : TipoAtendimento.PRESENCIAL
         );

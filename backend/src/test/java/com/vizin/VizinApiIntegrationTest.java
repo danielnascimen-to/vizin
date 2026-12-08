@@ -367,8 +367,16 @@ class VizinApiIntegrationTest {
             }
         }
 
-        // Consulta pública (sem token) NÃO deve vazar endereço nem lat/lng quando exibirEnderecoCompleto = false
+        // Consulta pública (sem token) e consulta autenticada do próprio dono NÃO devem reter endereço/coordenadas quando exibirEnderecoCompleto = false
         mockMvc.perform(get("/api/empreendedores/" + privadoId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exibirEnderecoCompleto").value(false))
+                .andExpect(jsonPath("$.enderecoCompleto").doesNotExist())
+                .andExpect(jsonPath("$.latitude").doesNotExist())
+                .andExpect(jsonPath("$.longitude").doesNotExist());
+
+        mockMvc.perform(get("/api/empreendedores/" + privadoId)
+                        .header("Authorization", "Bearer " + donoToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.exibirEnderecoCompleto").value(false))
                 .andExpect(jsonPath("$.enderecoCompleto").doesNotExist())
@@ -408,6 +416,72 @@ class VizinApiIntegrationTest {
                 .andExpect(jsonPath("$.enderecoCompleto").value("Rua Moreira César, 250"))
                 .andExpect(jsonPath("$.latitude").value(-22.9061))
                 .andExpect(jsonPath("$.longitude").value(-43.1098));
+
+        // 3. Ao alternar negócio público para "Apenas bairro", backend apaga endereço e coordenadas
+        mockMvc.perform(put("/api/empreendedores/" + publicoId)
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("nome", "Dono Mapa V19"),
+                                Map.entry("nomeNegocio", "Loja Aberta V19"),
+                                Map.entry("ramoAtuacao", "Comércio"),
+                                Map.entry("telefone", "(21) 99888-2222"),
+                                Map.entry("email", "privado.v19@exemplo.com"),
+                                Map.entry("localizacao", "Icaraí - Niterói/RJ"),
+                                Map.entry("tipoAtendimento", "PRESENCIAL"),
+                                Map.entry("enderecoCompleto", "Rua Moreira César, 250"),
+                                Map.entry("exibirEnderecoCompleto", false),
+                                Map.entry("latitude", -22.9061),
+                                Map.entry("longitude", -43.1098)
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exibirEnderecoCompleto").value(false))
+                .andExpect(jsonPath("$.enderecoCompleto").doesNotExist())
+                .andExpect(jsonPath("$.latitude").doesNotExist())
+                .andExpect(jsonPath("$.longitude").doesNotExist());
+    }
+
+    @Test
+    void deveValidarCoordenadasDentroDaRegiaoDeNiteroiEGrandeRio() throws Exception {
+        String donoToken = registrarUsuario("Dono Geo", "dono.geo@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+
+        // Coordenadas fora da região de Niterói/Grande Rio (ex: São Paulo) -> 400
+        mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("nome", "Dono Geo"),
+                                Map.entry("nomeNegocio", "Loja Fora da Região"),
+                                Map.entry("ramoAtuacao", "Comércio"),
+                                Map.entry("telefone", "(21) 99888-3333"),
+                                Map.entry("email", "geo.fora@exemplo.com"),
+                                Map.entry("localizacao", "Icaraí - Niterói/RJ"),
+                                Map.entry("tipoAtendimento", "PRESENCIAL"),
+                                Map.entry("enderecoCompleto", "Av. Paulista, 1000"),
+                                Map.entry("exibirEnderecoCompleto", true),
+                                Map.entry("latitude", -23.5614),
+                                Map.entry("longitude", -46.6559)
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        // Par de coordenadas incompleto (apenas latitude) -> 400
+        mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("nome", "Dono Geo"),
+                                Map.entry("nomeNegocio", "Loja Sem Longitude"),
+                                Map.entry("ramoAtuacao", "Comércio"),
+                                Map.entry("telefone", "(21) 99888-3333"),
+                                Map.entry("email", "geo.incompleto@exemplo.com"),
+                                Map.entry("localizacao", "Icaraí - Niterói/RJ"),
+                                Map.entry("tipoAtendimento", "PRESENCIAL"),
+                                Map.entry("enderecoCompleto", "Rua Moreira César, 100"),
+                                Map.entry("exibirEnderecoCompleto", true),
+                                Map.entry("latitude", -22.9061)
+                        ))))
+                .andExpect(status().isBadRequest());
     }
 
 

@@ -126,7 +126,7 @@ export function EmpreendedorForm({
 
       const payload: EmpreendedorPayload = {
         ...form,
-        enderecoCompleto: enderecoLimpo || null,
+        enderecoCompleto: form.exibirEnderecoCompleto ? enderecoLimpo || null : null,
         exibirEnderecoCompleto: form.exibirEnderecoCompleto,
         latitude: form.exibirEnderecoCompleto ? latFinal : null,
         longitude: form.exibirEnderecoCompleto ? lngFinal : null,
@@ -254,7 +254,13 @@ export function EmpreendedorForm({
         latitude={form.latitude}
         longitude={form.longitude}
         onChangeModo={(exibirEnderecoCompleto) =>
-          setForm((prev) => ({ ...prev, exibirEnderecoCompleto }))
+          setForm((prev) => ({
+            ...prev,
+            exibirEnderecoCompleto,
+            ...(exibirEnderecoCompleto
+              ? {}
+              : { enderecoCompleto: '', latitude: null, longitude: null })
+          }))
         }
         onChangeEndereco={(enderecoCompleto) =>
           setForm((prev) => ({
