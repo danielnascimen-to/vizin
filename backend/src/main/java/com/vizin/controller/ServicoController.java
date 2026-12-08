@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/servicos")
@@ -35,10 +36,11 @@ public class ServicoController {
     public ResponseEntity<PaginaResponse<ServicoResponse>> listar(
             @RequestParam(required = false) String categoria,
             @RequestParam(required = false) Long empreendedorId,
+            @RequestParam(required = false) List<Long> empreendedorIds,
             @RequestParam(required = false) String busca,
             @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listar(categoria, empreendedorId, busca, pageable));
+        return ResponseEntity.ok(service.listar(categoria, empreendedorId, empreendedorIds, busca, pageable));
     }
 
     @GetMapping("/{id}")

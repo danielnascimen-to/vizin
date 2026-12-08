@@ -30,16 +30,16 @@ export function useResumosAvaliacoes(negocios: Empreendedor[]) {
 
     Promise.all([
       api.listarResumosAvaliacoes('EMPREENDEDOR', empIds).catch(() => ({})),
-      Promise.all(
-        empIds.map((empId) =>
-          api
-            .listarServicos({ empreendedorId: empId, page: 0, size: 50 })
-            .then((res) => res?.content || [])
-            .catch(() => [] as Servico[])
-        )
-      )
+      api
+        .listarServicos({
+          empreendedorIds: empIds,
+          page: 0,
+          size: Math.max(50, empIds.length * 25)
+        })
+        .then((res) => res?.content || [])
+        .catch(() => [] as Servico[])
     ])
-      .then(async ([mapaEmp, listasServicos]) => {
+      .then(async ([mapaEmp, todosServicos]) => {
         if (!ativo) return;
 
         const convEmp: Record<number, AvaliacaoResumo> = {};
@@ -48,7 +48,6 @@ export function useResumosAvaliacoes(negocios: Empreendedor[]) {
         }
         setResumosEmp(convEmp);
 
-        const todosServicos = listasServicos.flat();
         setMeusServicos(todosServicos);
 
         if (todosServicos.length > 0) {

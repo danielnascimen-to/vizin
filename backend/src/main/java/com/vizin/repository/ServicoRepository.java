@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Optional;
 
 public interface ServicoRepository extends JpaRepository<Servico, Long> {
@@ -19,6 +20,7 @@ public interface ServicoRepository extends JpaRepository<Servico, Long> {
                     WHERE e.status = :statusAprovado
                       AND (:categoria IS NULL OR LOWER(s.categoria) LIKE LOWER(CONCAT('%', :categoria, '%')))
                       AND (:empreendedorId IS NULL OR e.id = :empreendedorId)
+                      AND (:empreendedorIdsEmpty = true OR e.id IN :empreendedorIds)
                       AND (:busca IS NULL
                            OR LOWER(s.titulo) LIKE LOWER(CONCAT('%', :busca, '%'))
                            OR LOWER(s.descricao) LIKE LOWER(CONCAT('%', :busca, '%'))
@@ -32,6 +34,7 @@ public interface ServicoRepository extends JpaRepository<Servico, Long> {
                     WHERE e.status = :statusAprovado
                       AND (:categoria IS NULL OR LOWER(s.categoria) LIKE LOWER(CONCAT('%', :categoria, '%')))
                       AND (:empreendedorId IS NULL OR e.id = :empreendedorId)
+                      AND (:empreendedorIdsEmpty = true OR e.id IN :empreendedorIds)
                       AND (:busca IS NULL
                            OR LOWER(s.titulo) LIKE LOWER(CONCAT('%', :busca, '%'))
                            OR LOWER(s.descricao) LIKE LOWER(CONCAT('%', :busca, '%'))
@@ -44,6 +47,8 @@ public interface ServicoRepository extends JpaRepository<Servico, Long> {
             @Param("statusAprovado") StatusModeracao statusAprovado,
             @Param("categoria") String categoria,
             @Param("empreendedorId") Long empreendedorId,
+            @Param("empreendedorIdsEmpty") boolean empreendedorIdsEmpty,
+            @Param("empreendedorIds") Collection<Long> empreendedorIds,
             @Param("busca") String busca,
             Pageable pageable
     );

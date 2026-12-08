@@ -34,7 +34,7 @@ const REFRESH_TOKEN_KEY = 'vizin_refresh_token';
 export const SESSION_REVOKED_EVENT = 'vizin:session-revoked';
 export const NOTIFICATIONS_REFRESH_EVENT = 'vizin:notifications-refresh';
 
-export type QueryParams = Record<string, string | number | boolean | null | undefined>;
+export type QueryParams = Record<string, string | number | boolean | Array<string | number> | null | undefined>;
 
 export class ApiError extends Error {
   status: number;
@@ -133,15 +133,24 @@ async function tentarRenovarSessao(): Promise<boolean> {
   return refreshInFlight;
 }
 
-function buildQuery(params: QueryParams = {}): string {
-  const qs = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && String(value).trim() !== '') {
-      qs.set(key, String(value).trim());
+function buildQuery(params?: QueryParams): string {
+  if (!params) return '';
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      if (Array.isArray(val)) {
+        val.forEach((item) => {
+          if (item !== undefined && item !== null && String(item) !== '') {
+            search.append(key, String(item));
+          }
+        });
+      } else {
+        search.append(key, String(val));
+      }
     }
   });
-  const str = qs.toString();
-  return str ? `?${str}` : '';
+  const qs = search.toString();
+  return qs ? `?${qs}` : '';
 }
 
 interface RequestOptions {

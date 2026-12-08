@@ -25,6 +25,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -78,12 +80,37 @@ public class ServicoService {
             String busca,
             Pageable pageable
     ) {
+        return listar(categoria, empreendedorId, null, busca, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<ServicoResponse> listar(
+            String categoria,
+            Long empreendedorId,
+            Collection<Long> empreendedorIds,
+            String busca,
+            Pageable pageable
+    ) {
         String filtroCategoria = normalizarFiltro(categoria);
         String filtroBusca = normalizarFiltro(busca);
         Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
 
+        List<Long> idsNormalizados = empreendedorIds == null
+                ? List.of()
+                : empreendedorIds.stream().filter(id -> id != null).distinct().toList();
+        boolean idsEmpty = idsNormalizados.isEmpty();
+        Collection<Long> idsConsulta = idsEmpty ? List.of(-1L) : idsNormalizados;
+
         Page<ServicoResponse> page = servicoRepository
-                .buscarComFiltros(StatusModeracao.APROVADO, filtroCategoria, empreendedorId, filtroBusca, safePageable)
+                .buscarComFiltros(
+                        StatusModeracao.APROVADO,
+                        filtroCategoria,
+                        empreendedorId,
+                        idsEmpty,
+                        idsConsulta,
+                        filtroBusca,
+                        safePageable
+                )
                 .map(ServicoResponse::fromEntity);
 
         return PaginaResponse.fromPage(page);
