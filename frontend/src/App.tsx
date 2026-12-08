@@ -5,8 +5,9 @@ import { useToast } from './context/useToast';
 import { useAuth } from './context/useAuth';
 import { useNotifications } from './hooks/useNotifications';
 import { useTheme } from './hooks/useTheme';
-import { BrandLogo } from './components/BrandLogo';
 import { Navbar } from './components/Navbar';
+import { Footer } from './components/Footer';
+import { ToastAlert } from './components/ToastAlert';
 import { MuralEmpreendedores } from './components/MuralEmpreendedores';
 import { CatalogoServicos } from './components/CatalogoServicos';
 import { CatalogoCursos } from './components/CatalogoCursos';
@@ -268,87 +269,18 @@ function AppContent() {
         )}
       </main>
 
-      <footer className="footer">
-        <div className="container footer-grid">
-          <div className="footer-col-brand">
-            <BrandLogo size={26} />
-            <p className="footer-desc">
-              O melhor do seu bairro, a um toque. Conectamos empreendedores locais verificados,
-              produtos, serviços e capacitação gratuita em Niterói e região.
-            </p>
-          </div>
+      <Footer
+        isAuthenticated={isAuthenticated}
+        onNavigate={navigate}
+        onOpenAuth={() => setAuthOpen(true)}
+        onOpenSuporte={() => setSuporteOpen(true)}
+      />
 
-          <div className="footer-col">
-            <strong>Navegação</strong>
-            <button type="button" className="footer-link" onClick={() => navigate('mural')}>
-              Mural de Empreendedores
-            </button>
-            <button type="button" className="footer-link" onClick={() => navigate('servicos')}>
-              Catálogo de Serviços
-            </button>
-            <button type="button" className="footer-link" onClick={() => navigate('cursos')}>
-              Cursos Gratuitos
-            </button>
-          </div>
-
-          <div className="footer-col">
-            <strong>Empreendedores & Ajuda</strong>
-            <button
-              type="button"
-              className="footer-link"
-              onClick={() => (isAuthenticated ? navigate('meus') : setAuthOpen(true))}
-            >
-              {isAuthenticated ? 'Meus Negócios' : 'Cadastrar meu negócio'}
-            </button>
-            <button
-              type="button"
-              className="footer-link"
-              onClick={() => setSuporteOpen(true)}
-            >
-              Central de Ajuda e Suporte
-            </button>
-            <span className="footer-meta-text">Perfis verificados por moderação</span>
-          </div>
-        </div>
-
-        <div className="container footer-bottom">
-          <span>© {new Date().getFullYear()} Vizin. Todos os direitos reservados.</span>
-          <span>Feito para fortalecer a economia local • Niterói, RJ</span>
-        </div>
-      </footer>
-
-      {toast && (
-        <div className="toast-alert" role="status" aria-live="polite">
-          <div className="toast-header">
-            <strong>{toast.titulo}</strong>
-            <button
-              type="button"
-              className="toast-close"
-              onClick={dismissToast}
-              aria-label="Fechar aviso"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="toast-body">
-            {toast.autor ? <span>{toast.autor}: </span> : null}
-            {toast.descricao}
-          </p>
-          {toast.acao && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => handleAbrirNotificacao(toast)}
-            >
-              {toast.tipo === 'MENSAGEM'
-                ? 'Abrir conversa'
-                : toast.acao.abrirAvaliacoes
-                  ? 'Ver avaliação'
-                  : 'Ver detalhes'}
-            </button>
-          )}
-        </div>
-      )}
+      <ToastAlert
+        toast={toast}
+        onDismiss={dismissToast}
+        onOpenAction={handleAbrirNotificacao}
+      />
 
       <SuporteWidget
         open={suporteOpen}
