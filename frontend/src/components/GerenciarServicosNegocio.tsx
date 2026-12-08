@@ -5,7 +5,7 @@ import {
   useState,
   type FormEvent
 } from 'react';
-import { api, ApiError, getErrorMessage } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
 import type { Servico, ServicoPayload } from '../types/api';
 import { normalizeUrlWithHttps } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
@@ -71,29 +71,19 @@ export function GerenciarServicosNegocio({
   const [excluindoId, setExcluindoId] = useState<number | null>(null);
   const [confirmExcluirSrv, setConfirmExcluirSrv] = useState<Servico | null>(null);
   const [processandoImagem, setProcessandoImagem] = useState(false);
-  const [erro, setErro] = useState('');
-  const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
-  const [sucesso, setSucesso] = useState('');
   const toast = useToast();
-  useEffect(() => {
-    if (sucesso) toast.success(sucesso);
-  }, [sucesso, toast]);
-  useEffect(() => {
-    if (erro) toast.error(erro);
-  }, [erro, toast]);
 
   const carregar = useCallback(async () => {
     setLoading(true);
-    setErro('');
     try {
       const res = await api.listarServicos({ empreendedorId, page: 0, size: 50 });
       setServicos(res?.content || []);
     } catch (err) {
-      setErro(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [empreendedorId]);
+  }, [empreendedorId, toast]);
 
   useEffect(() => {
     carregar();
@@ -101,9 +91,6 @@ export function GerenciarServicosNegocio({
 
   function iniciarEdicao(srv: Servico) {
     setEditandoId(srv.id);
-    setErro('');
-    setCamposErro(null);
-    setSucesso('');
     setForm({
       titulo: srv.titulo || '',
       categoria: srv.categoria || '',
@@ -116,24 +103,19 @@ export function GerenciarServicosNegocio({
   function cancelarEdicao() {
     setEditandoId(null);
     setForm(INITIAL_FORM);
-    setErro('');
-    setCamposErro(null);
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setErro('');
-    setCamposErro(null);
-    setSucesso('');
 
     if (!form.categoria.trim()) {
-      setErro('Informe ou selecione uma categoria para o produto/serviço.');
+      toast.error('Informe ou selecione uma categoria para o produto/serviço.');
       return;
     }
 
     const precoNormalizado = Number(form.preco.trim().replace(',', '.'));
     if (Number.isNaN(precoNormalizado) || precoNormalizado < 0) {
-      setErro('Informe um preço válido (ex: 49,90 ou 0 para sob consulta).');
+      toast.error('Informe um preço válido (ex: 49,90 ou 0 para sob consulta).');
       return;
     }
 
@@ -150,19 +132,18 @@ export function GerenciarServicosNegocio({
 
       if (editandoId) {
         await api.atualizarServico(editandoId, payload);
-        setSucesso('Produto/serviço atualizado com sucesso!');
+        toast.success('Produto/serviço atualizado com sucesso!');
       } else {
         await api.criarServico(payload);
-        setSucesso('Produto/serviço publicado no catálogo!');
+        toast.success('Produto/serviço publicado no catálogo!');
       }
 
       setEditandoId(null);
       setForm(INITIAL_FORM);
       await carregar();
     } catch (err) {
-      setErro(getErrorMessage(err));
-      setCamposErro(err instanceof ApiError ? err.campos : null);
-    } finally {
+      toast.error(getErrorMessage(err));
+      } finally {
       setSaving(false);
     }
   }
@@ -175,18 +156,16 @@ export function GerenciarServicosNegocio({
     if (!confirmExcluirSrv) return;
     const srv = confirmExcluirSrv;
     setExcluindoId(srv.id);
-    setErro('');
-    setSucesso('');
     try {
       await api.deletarServico(srv.id);
       if (editandoId === srv.id) {
         cancelarEdicao();
       }
       setConfirmExcluirSrv(null);
-      setSucesso(`"${srv.titulo}" removido do catálogo.`);
+      toast.success(`"${srv.titulo}" removido do catálogo.`);
       await carregar();
     } catch (err) {
-      setErro(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     } finally {
       setExcluindoId(null);
     }
@@ -199,22 +178,6 @@ export function GerenciarServicosNegocio({
         <strong>Produtos e serviços de {nomeNegocio}</strong>
         <span className="small-meta">{servicos.length} cadastrado(s)</span>
       </div>
-
-      {sucesso && <div className="alert alert-success">{sucesso}</div>}
-      {erro && (
-        <div className="alert alert-error">
-          <div>{erro}</div>
-          {camposErro && (
-            <ul className="field-errors">
-              {Object.entries(camposErro).map(([k, v]) => (
-                <li key={k}>
-                  <strong>{k}:</strong> {v}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
 
       {loading ? (
         <div className="chat-empty">Carregando serviços...</div>
@@ -292,7 +255,7 @@ export function GerenciarServicosNegocio({
         <ImageUploadField
           value={form.imagemUrl}
           onChange={(imagemUrl) => setForm((prev) => ({ ...prev, imagemUrl }))}
-          onError={setErro}
+          onError={(msg) => msg && toast.error(msg)}
           title="Foto do produto ou serviço (opcional)"
           hint="Aparece na capa do card no catálogo de Serviços."
           previewAlt="Pré-visualização do serviço"

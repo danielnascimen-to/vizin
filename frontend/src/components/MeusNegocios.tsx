@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../context/useToast';
 import { useMeusNegocios } from '../hooks/useMeusNegocios';
 import { useResumosAvaliacoes } from '../hooks/useResumosAvaliacoes';
-import { api, ApiError, getErrorMessage } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
 import type {
   AvaliacaoResumo,
   Empreendedor,
@@ -56,9 +56,6 @@ export function MeusNegocios({
   const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
   const [servicosAbertoId, setServicosAbertoId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
-  const [erro, setErro] = useState('');
-  const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
-  const [sucesso, setSucesso] = useState('');
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<AvaliacaoAlvoPainel | null>(null);
   const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<{
     emp: Empreendedor;
@@ -89,16 +86,8 @@ export function MeusNegocios({
   } = useResumosAvaliacoes(dados.content);
 
   useEffect(() => {
-    if (erroCarregamento) setErro(erroCarregamento);
-  }, [erroCarregamento]);
-
-  useEffect(() => {
-    if (sucesso) toast.success(sucesso);
-  }, [sucesso, toast]);
-
-  useEffect(() => {
-    if (erro) toast.error(erro);
-  }, [erro, toast]);
+    if (erroCarregamento) toast.error(erroCarregamento);
+  }, [erroCarregamento, toast]);
 
   useEffect(() => {
     if (chatInicialId) {
@@ -117,28 +106,20 @@ export function MeusNegocios({
   );
 
   function iniciarEdicao(emp: Empreendedor) {
-    setErro('');
-    setCamposErro(null);
-    setSucesso('');
     setEditando(emp);
     formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function cancelarEdicao() {
     setEditando(null);
-    setErro('');
-    setCamposErro(null);
   }
 
   async function handleSalvarNegocio(payload: EmpreendedorPayload): Promise<boolean> {
-    setErro('');
-    setCamposErro(null);
-    setSucesso('');
     try {
       if (editando) {
         const atualizado = await api.atualizarEmpreendedor(editando.id, payload);
         setEditando(null);
-        setSucesso(
+        toast.success(
           atualizado.status === 'APROVADO'
             ? `Negócio "${atualizado.nomeNegocio}" atualizado e publicado no mural!`
             : `Alterações em "${atualizado.nomeNegocio}" enviadas para nova análise (status: PENDENTE).`
@@ -146,7 +127,7 @@ export function MeusNegocios({
         await recarregar(page);
       } else {
         const criado = await api.criarEmpreendedor(payload);
-        setSucesso(
+        toast.success(
           criado.status === 'APROVADO'
             ? `Negócio "${criado.nomeNegocio}" publicado no mural!`
             : `Negócio "${criado.nomeNegocio}" enviado para moderação (status: PENDENTE).`
@@ -156,27 +137,24 @@ export function MeusNegocios({
       }
       return true;
     } catch (err) {
-      setErro(getErrorMessage(err));
-      setCamposErro(err instanceof ApiError ? err.campos : null);
-      return false;
+      toast.error(getErrorMessage(err));
+        return false;
     }
   }
 
   async function confirmarExclusaoDiretaNegocio() {
     if (!confirmExclusaoDiretaEmp) return;
     setExcluindoDiretoEmp(true);
-    setErro('');
-    setSucesso('');
     try {
       const alvo = confirmExclusaoDiretaEmp;
       await api.deletarEmpreendedor(alvo.id);
       if (editando?.id === alvo.id) setEditando(null);
       if (chatAbertoId === alvo.id) setChatAbertoId(null);
       setConfirmExclusaoDiretaEmp(null);
-      setSucesso(`Negócio "${alvo.nomeNegocio}" excluído com sucesso.`);
+      toast.success(`Negócio "${alvo.nomeNegocio}" excluído com sucesso.`);
       await recarregar(page);
     } catch (err) {
-      setErro(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
       setConfirmExclusaoDiretaEmp(null);
     } finally {
       setExcluindoDiretoEmp(false);
@@ -187,22 +165,20 @@ export function MeusNegocios({
     if (!confirmExclusaoEmp) return;
     const { emp, motivo } = confirmExclusaoEmp;
     if (!motivo.trim()) {
-      setErro('Informe o motivo da exclusão do negócio.');
+      toast.error('Informe o motivo da exclusão do negócio.');
       setConfirmExclusaoEmp(null);
       return;
     }
     setEnviandoExclusaoEmp(true);
-    setErro('');
-    setSucesso('');
     try {
       await api.solicitarExclusaoNegocio(emp.id, motivo.trim());
       setConfirmExclusaoEmp(null);
-      setSucesso(
+      toast.success(
         `Solicitação de exclusão de "${emp.nomeNegocio}" enviada para aprovação da moderação.`
       );
       await recarregar(page);
     } catch (err) {
-      setErro(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
       setConfirmExclusaoEmp(null);
     } finally {
       setEnviandoExclusaoEmp(false);
@@ -248,27 +224,11 @@ export function MeusNegocios({
             </div>
           )}
 
-          {sucesso && <div className="alert alert-success">{sucesso}</div>}
-          {erro && (
-            <div className="alert alert-error">
-              <div>{erro}</div>
-              {camposErro && (
-                <ul className="field-errors">
-                  {Object.entries(camposErro).map(([k, v]) => (
-                    <li key={k}>
-                      <strong>{k}:</strong> {v}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
           <EmpreendedorForm
             editando={editando}
             onSubmit={handleSalvarNegocio}
             onCancel={cancelarEdicao}
-            onError={setErro}
+            onError={(msg) => msg && toast.error(msg)}
             ramoOptions={mergeUnique(dados.content.map((e) => e.ramoAtuacao), RAMOS_ATUACAO_SUGERIDOS)}
             localizacaoOptions={mergeUnique(dados.content.map((e) => e.localizacao), LOCALIZACOES_NITEROI_REGIAO)}
           />
@@ -308,7 +268,7 @@ export function MeusNegocios({
                     onSolicitarExclusao={(alvo, motivo) => setConfirmExclusaoEmp({ emp: alvo, motivo })}
                     onExcluirDireto={(alvo) => setConfirmExclusaoDiretaEmp(alvo)}
                     onMensagensLidas={onMarcarLida}
-                    onErro={setErro}
+                    onErro={(msg) => msg && toast.error(msg)}
                   />
                 ))}
               </div>

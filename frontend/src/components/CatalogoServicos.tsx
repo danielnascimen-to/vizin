@@ -270,8 +270,6 @@ export function CatalogoServicos({
         </div>
       </form>
 
-      {avisoDenuncia && <div className="alert alert-success">{avisoDenuncia}</div>}
-      {erro && <div className="alert alert-error">{erro}</div>}
 
       {loading ? (
         <div className="state-box">Filtrando serviços...</div>

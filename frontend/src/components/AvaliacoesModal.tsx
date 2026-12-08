@@ -293,8 +293,6 @@ export function AvaliacoesModal({
           </div>
         </div>
 
-        {sucesso && <div className="alert alert-success">{sucesso}</div>}
-        {erro && <div className="alert alert-error">{erro}</div>}
 
         {isAuthenticated && !ehProprioDono ? (
           <form className="review-form" onSubmit={handleSubmit}>

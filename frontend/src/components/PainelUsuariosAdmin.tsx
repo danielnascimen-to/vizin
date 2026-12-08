@@ -486,8 +486,6 @@ export function PainelUsuariosAdmin({
         </button>
       </div>
 
-      {feedback && <div className="alert alert-success">{feedback}</div>}
-      {erro && <div className="alert alert-error">{erro}</div>}
 
       {secao === 'aprovacoes_master' ? (
         <>
