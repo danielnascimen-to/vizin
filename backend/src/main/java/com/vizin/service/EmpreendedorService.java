@@ -285,13 +285,34 @@ public class EmpreendedorService {
         Usuario usuario = usuarioRepository.findById(principal.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
 
-        if (!principal.isAdmin() || !usuarioAdminService.isAdminPrincipal(usuario)) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        boolean isMaster = principal.isAdmin() && usuarioAdminService.isAdminPrincipal(usuario);
+        Long donoId = extrairDonoId(empreendedor);
+        boolean isDono = donoId != null && donoId.equals(principal.getId());
+        boolean statusExcluivelPeloDono =
+                empreendedor.getStatus() == StatusModeracao.PENDENTE
+                        || empreendedor.getStatus() == StatusModeracao.REJEITADO;
+
+        if (isMaster || (isDono && statusExcluivelPeloDono)) {
+            executarExclusaoEmpreendedor(id);
+            return;
+        }
+
+        if (isDono) {
+            throw new AcessoNegadoException(
+                    "Negócios já aprovados não podem ser excluídos diretamente. Envie uma solicitação de exclusão à moderação."
+            );
+        }
+
+        if (principal.isAdmin()) {
             throw new AcessoNegadoException(
                     "Apenas o administrador principal pode excluir empreendedores diretamente. Envie uma solicitação de aprovação."
             );
         }
 
-        executarExclusaoEmpreendedor(id);
+        throw new AcessoNegadoException("Você não tem permissão para excluir este negócio.");
     }
 
     @Transactional

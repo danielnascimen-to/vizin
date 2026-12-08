@@ -154,6 +154,8 @@ export function MeusNegocios({
   const [motivoExclusaoNegocio, setMotivoExclusaoNegocio] = useState('');
   const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<Empreendedor | null>(null);
   const [enviandoExclusaoEmp, setEnviandoExclusaoEmp] = useState(false);
+  const [confirmExclusaoDiretaEmp, setConfirmExclusaoDiretaEmp] = useState<Empreendedor | null>(null);
+  const [excluindoDiretoEmp, setExcluindoDiretoEmp] = useState(false);
 
   const formPanelRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -394,6 +396,32 @@ export function MeusNegocios({
       setCamposErro(err instanceof ApiError ? err.campos : null);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function confirmarExclusaoDiretaNegocio() {
+    if (!confirmExclusaoDiretaEmp) return;
+    setExcluindoDiretoEmp(true);
+    setErro('');
+    setSucesso('');
+    try {
+      const alvo = confirmExclusaoDiretaEmp;
+      await api.deletarEmpreendedor(alvo.id);
+      if (editando?.id === alvo.id) {
+        setEditando(null);
+        setForm(INITIAL_FORM);
+      }
+      if (chatAbertoId === alvo.id) {
+        setChatAbertoId(null);
+      }
+      setConfirmExclusaoDiretaEmp(null);
+      setSucesso(`Negócio "${alvo.nomeNegocio}" excluído com sucesso.`);
+      await carregar(page);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+      setConfirmExclusaoDiretaEmp(null);
+    } finally {
+      setExcluindoDiretoEmp(false);
     }
   }
 
@@ -912,7 +940,18 @@ export function MeusNegocios({
                           {chatAbertoId === emp.id ? 'Fechar mensagens' : 'Mensagens com admin'}
                           {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
                         </button>
-                        {exclusoesNegocio.some(
+                        {emp.status !== 'APROVADO' ? (
+                          <button
+                            type="button"
+                            className="btn-link-danger"
+                            onClick={() => {
+                              setErro('');
+                              setConfirmExclusaoDiretaEmp(emp);
+                            }}
+                          >
+                            Excluir
+                          </button>
+                        ) : exclusoesNegocio.some(
                           (s) => s.empreendedorId === emp.id && s.status === 'PENDENTE'
                         ) ? (
                           <span className="badge badge-pending">Exclusão em análise</span>
@@ -932,7 +971,7 @@ export function MeusNegocios({
                           </button>
                         )}
                       </div>
-                      {solicitandoExclusaoEmpId === emp.id && (
+                      {emp.status === 'APROVADO' && solicitandoExclusaoEmpId === emp.id && (
                         <div className="review-request-box">
                           <textarea
                             rows={2}
@@ -1103,6 +1142,22 @@ export function MeusNegocios({
         alvo={avaliacaoAlvo}
         onClose={fecharAvaliacoes}
         onResumoAtualizado={handleResumoAtualizado}
+      />
+      <ConfirmModal
+        open={Boolean(confirmExclusaoDiretaEmp)}
+        title="Confirmar exclusão de negócio"
+        message={
+          confirmExclusaoDiretaEmp
+            ? `Deseja excluir definitivamente o negócio "${confirmExclusaoDiretaEmp.nomeNegocio}"?`
+            : ''
+        }
+        detail="Esta ação remove imediatamente o cadastro e não pode ser desfeita."
+        danger
+        loading={excluindoDiretoEmp}
+        confirmLabel="Sim"
+        cancelLabel="Não"
+        onConfirm={confirmarExclusaoDiretaNegocio}
+        onCancel={() => setConfirmExclusaoDiretaEmp(null)}
       />
       <ConfirmModal
         open={Boolean(confirmExclusaoEmp)}

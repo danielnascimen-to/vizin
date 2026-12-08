@@ -532,6 +532,93 @@ class VizinApiIntegrationTest {
                 .andExpect(jsonPath("$.cargaHoraria").value(8));
     }
 
+    @Test
+    void devePermitirDonoExcluirNegocioPendenteOuRejeitadoEBloquearAprovadoOuTerceiro() throws Exception {
+        String masterToken = logar("master@vizin.org", "MasterForte@123").get("accessToken").asText();
+        String donoToken = registrarUsuario("Dono Exclusao", "dono.excl@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+        String outroToken = registrarUsuario("Outro Usuario", "outro.excl@exemplo.com", "SenhaForte@123")
+                .get("accessToken").asText();
+
+        Map<String, Object> negocioBase = Map.of(
+                "nome", "Dono Exclusao",
+                "nomeNegocio", "Ateliê Ingá",
+                "ramoAtuacao", "Moda e Costura",
+                "telefone", "(21) 98888-1111",
+                "email", "contato@atelieinga.com",
+                "localizacao", "Ingá - Niterói/RJ",
+                "tipoAtendimento", "PRESENCIAL"
+        );
+
+        // 1. Negócio PENDENTE: outro usuário recebe 403; dono exclui direto (204)
+        MvcResult pendenteRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(negocioBase)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDENTE"))
+                .andReturn();
+        long pendenteId = objectMapper.readTree(pendenteRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(delete("/api/empreendedores/" + pendenteId)
+                        .header("Authorization", "Bearer " + outroToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/empreendedores/" + pendenteId)
+                        .header("Authorization", "Bearer " + donoToken))
+                .andExpect(status().isNoContent());
+
+        // 2. Negócio REJEITADO: dono também exclui direto (204)
+        MvcResult rejeitadoRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(negocioBase)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long rejeitadoId = objectMapper.readTree(rejeitadoRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(patch("/api/admin/empreendedores/" + rejeitadoId + "/status")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "status", "REJEITADO",
+                                "motivoRejeicao", "Faltam informações de contato."
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJEITADO"));
+
+        mockMvc.perform(delete("/api/empreendedores/" + rejeitadoId)
+                        .header("Authorization", "Bearer " + donoToken))
+                .andExpect(status().isNoContent());
+
+        // 3. Negócio APROVADO: dono recebe 403 e outro usuário recebe 403; Master exclui direto (204)
+        MvcResult aprovadoRes = mockMvc.perform(post("/api/empreendedores")
+                        .header("Authorization", "Bearer " + donoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(negocioBase)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long aprovadoId = objectMapper.readTree(aprovadoRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(patch("/api/admin/empreendedores/" + aprovadoId + "/status")
+                        .header("Authorization", "Bearer " + masterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "APROVADO"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/empreendedores/" + aprovadoId)
+                        .header("Authorization", "Bearer " + donoToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/empreendedores/" + aprovadoId)
+                        .header("Authorization", "Bearer " + outroToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/empreendedores/" + aprovadoId)
+                        .header("Authorization", "Bearer " + masterToken))
+                .andExpect(status().isNoContent());
+    }
+
     private JsonNode registrarUsuario(String nome, String email, String senha) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
