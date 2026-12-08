@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/useToast';
 import { api, getErrorMessage } from '../services/api';
 import type { Curso, CursoPayload, PaginaResponse } from '../types/api';
-import { normalizeUrlWithHttps } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
 import { ConfirmModal } from './ConfirmModal';
+import { CursoCard } from './CursoCard';
+import { CursoForm } from './CursoForm';
 import { Pagination } from './Pagination';
 
 const CATEGORIAS_CURSO_SUGERIDAS = [
@@ -19,26 +20,6 @@ const CATEGORIAS_CURSO_SUGERIDAS = [
   'Finanças',
   'Gestão'
 ];
-
-interface CursoFormState {
-  titulo: string;
-  instrutor: string;
-  cargaHoraria: string;
-  categoria: string;
-  linkAcesso: string;
-  descricao: string;
-  motivo: string;
-}
-
-const INITIAL_CURSO_FORM: CursoFormState = {
-  titulo: '',
-  instrutor: '',
-  cargaHoraria: '4',
-  categoria: '',
-  linkAcesso: '',
-  descricao: '',
-  motivo: ''
-};
 
 export function CatalogoCursos() {
   const { isAdmin, isAdminPrincipal } = useAuth();
@@ -61,15 +42,12 @@ export function CatalogoCursos() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
 
-  // Gestão / solicitação de curso
   const [formAberto, setFormAberto] = useState(false);
-  const [editandoId, setEditandoId] = useState<number | null>(null);
-  const [form, setForm] = useState<CursoFormState>(INITIAL_CURSO_FORM);
+  const [cursoEditando, setCursoEditando] = useState<Curso | null>(null);
   const [salvandoCurso, setSalvandoCurso] = useState(false);
 
-  const [cursoExcluirAlvo, setCursoExcluirAlvo] = useState<Curso | null>(null);
-  const [motivoExclusaoCurso, setMotivoExclusaoCurso] = useState('');
-  const [cursoSolicitandoExclusaoId, setCursoSolicitandoExclusaoId] = useState<number | null>(null);
+  const [exclusaoAlvo, setExclusaoAlvo] = useState<{ curso: Curso; motivo?: string } | null>(null);
+  const [exclusaoResetKey, setExclusaoResetKey] = useState(0);
   const [processandoExclusao, setProcessandoExclusao] = useState(false);
 
   const carregarCursos = useCallback(async () => {
@@ -140,61 +118,25 @@ export function CatalogoCursos() {
 
   function fecharFormularioCurso() {
     setFormAberto(false);
-    setEditandoId(null);
-    setForm(INITIAL_CURSO_FORM);
+    setCursoEditando(null);
   }
 
   function abrirNovoCurso() {
-    setEditandoId(null);
-    setForm(INITIAL_CURSO_FORM);
+    setCursoEditando(null);
     setFormAberto(true);
   }
 
   function iniciarEdicaoCurso(curso: Curso) {
-    setEditandoId(curso.id);
-    setForm({
-      titulo: curso.titulo,
-      instrutor: curso.instrutor,
-      cargaHoraria: String(curso.cargaHoraria),
-      categoria: curso.categoria,
-      linkAcesso: curso.linkAcesso,
-      descricao: curso.descricao,
-      motivo: ''
-    });
+    setCursoEditando(curso);
     setFormAberto(true);
   }
 
-  async function handleSalvarCurso(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const carga = Number(form.cargaHoraria);
-    if (!form.categoria.trim()) {
-      toast.error('Informe ou selecione a categoria do curso.');
-      return;
-    }
-    if (Number.isNaN(carga) || carga < 1 || carga > 1000) {
-      toast.error('Informe uma carga horária válida entre 1 e 1000 horas.');
-      return;
-    }
-    const link = normalizeUrlWithHttps(form.linkAcesso);
-    if (!link) {
-      toast.error('Informe um link de acesso válido para o curso.');
-      return;
-    }
-
-    const payload: CursoPayload = {
-      titulo: form.titulo.trim(),
-      descricao: form.descricao.trim(),
-      instrutor: form.instrutor.trim(),
-      cargaHoraria: carga,
-      categoria: form.categoria.trim(),
-      linkAcesso: link
-    };
-
+  async function handleSalvarCurso(payload: CursoPayload, motivo?: string) {
     setSalvandoCurso(true);
     try {
       if (isAdminPrincipal) {
-        if (editandoId !== null) {
-          await api.atualizarCurso(editandoId, payload);
+        if (cursoEditando) {
+          await api.atualizarCurso(cursoEditando.id, payload);
           toast.success(`Curso "${payload.titulo}" atualizado.`);
         } else {
           await api.criarCurso(payload);
@@ -203,10 +145,7 @@ export function CatalogoCursos() {
         fecharFormularioCurso();
         await carregarCursos();
       } else {
-        await api.solicitarCriarCursoMaster({
-          ...payload,
-          motivo: form.motivo.trim() || undefined
-        });
+        await api.solicitarCriarCursoMaster({ ...payload, motivo });
         toast.success(
           `Solicitação de cadastro do curso "${payload.titulo}" enviada para aprovação do Admin Master.`
         );
@@ -220,39 +159,35 @@ export function CatalogoCursos() {
   }
 
   async function confirmarExclusaoCurso() {
-    if (!cursoExcluirAlvo) return;
+    if (!exclusaoAlvo) return;
+    const { curso, motivo } = exclusaoAlvo;
     setProcessandoExclusao(true);
     try {
       if (isAdminPrincipal) {
-        await api.deletarCurso(cursoExcluirAlvo.id);
-        toast.success(`Curso "${cursoExcluirAlvo.titulo}" excluído do catálogo.`);
-        if (editandoId === cursoExcluirAlvo.id) {
+        await api.deletarCurso(curso.id);
+        toast.success(`Curso "${curso.titulo}" excluído do catálogo.`);
+        if (cursoEditando?.id === curso.id) {
           fecharFormularioCurso();
         }
-        setCursoExcluirAlvo(null);
+        setExclusaoAlvo(null);
         await carregarCursos();
       } else {
-        await api.solicitarExcluirCursoMaster(
-          cursoExcluirAlvo.id,
-          motivoExclusaoCurso.trim() || undefined
-        );
+        await api.solicitarExcluirCursoMaster(curso.id, motivo);
         toast.success(
-          `Solicitação de exclusão do curso "${cursoExcluirAlvo.titulo}" enviada para aprovação do Admin Master.`
+          `Solicitação de exclusão do curso "${curso.titulo}" enviada para aprovação do Admin Master.`
         );
-        setCursoExcluirAlvo(null);
-        setCursoSolicitandoExclusaoId(null);
-        setMotivoExclusaoCurso('');
+        setExclusaoAlvo(null);
+        setExclusaoResetKey((k) => k + 1);
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
-      setCursoExcluirAlvo(null);
+      setExclusaoAlvo(null);
     } finally {
       setProcessandoExclusao(false);
     }
   }
 
   const temFiltroAtivo = Boolean(busca || categoria);
-  const editandoCurso = editandoId !== null;
 
   return (
     <section className="section">
@@ -265,13 +200,7 @@ export function CatalogoCursos() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => {
-              if (formAberto) {
-                fecharFormularioCurso();
-              } else {
-                abrirNovoCurso();
-              }
-            }}
+            onClick={() => (formAberto ? fecharFormularioCurso() : abrirNovoCurso())}
           >
             {formAberto
               ? 'Fechar formulário'
@@ -283,124 +212,14 @@ export function CatalogoCursos() {
       </div>
 
       {isAdmin && formAberto && (
-        <div className="panel" style={{ marginBottom: '1.25rem' }}>
-          <div className="panel-title-row">
-            <h2>
-              {editandoCurso
-                ? 'Editando curso'
-                : isAdminPrincipal
-                  ? 'Novo curso no catálogo'
-                  : 'Solicitar cadastro de curso (aprovação do Master)'}
-            </h2>
-          </div>
-          {!isAdminPrincipal && (
-            <div className="alert alert-warning">
-              O curso será publicado automaticamente assim que o <strong>Admin Master</strong>{' '}
-              aprovar sua solicitação.
-            </div>
-          )}
-          <form className="form-stack" onSubmit={handleSalvarCurso}>
-            <label>
-              Título do curso
-              <input
-                required
-                maxLength={150}
-                value={form.titulo}
-                onChange={(e) => setForm({ ...form, titulo: e.target.value })}
-                placeholder="Ex: Fluxo de Caixa para Pequenos Negócios"
-              />
-            </label>
-            <div className="servico-form-row">
-              <label>
-                Instrutor / Instituição
-                <input
-                  required
-                  maxLength={120}
-                  value={form.instrutor}
-                  onChange={(e) => setForm({ ...form, instrutor: e.target.value })}
-                  placeholder="Ex: Sebrae / Prof. João Silva"
-                />
-              </label>
-              <label>
-                Carga horária (horas)
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={1000}
-                  value={form.cargaHoraria}
-                  onChange={(e) => setForm({ ...form, cargaHoraria: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="servico-form-row">
-              <label>
-                Categoria
-                <AutocompleteInput
-                  ariaLabel="Categoria do curso"
-                  placeholder="Clique ou digite a categoria..."
-                  value={form.categoria}
-                  options={sugestoes.categoria}
-                  onChange={(val) => setForm((prev) => ({ ...prev, categoria: val }))}
-                />
-              </label>
-              <label>
-                Link de acesso
-                <input
-                  type="text"
-                  required
-                  maxLength={255}
-                  value={form.linkAcesso}
-                  onChange={(e) => setForm({ ...form, linkAcesso: e.target.value })}
-                  placeholder="sebrae.com.br/cursos"
-                />
-              </label>
-            </div>
-            <label>
-              Descrição
-              <textarea
-                required
-                rows={3}
-                maxLength={2000}
-                value={form.descricao}
-                onChange={(e) => setForm({ ...form, descricao: e.target.value })}
-                placeholder="Resuma o conteúdo e para quem o curso é indicado..."
-              />
-            </label>
-            {!isAdminPrincipal && (
-              <label>
-                Observação para o Admin Master (opcional)
-                <input
-                  type="text"
-                  maxLength={400}
-                  value={form.motivo}
-                  onChange={(e) => setForm({ ...form, motivo: e.target.value })}
-                  placeholder="Ex: Curso gratuito oficial indicado para MEIs..."
-                />
-              </label>
-            )}
-            <div className="card-actions-row">
-              <button type="submit" className="btn btn-primary" disabled={salvandoCurso}>
-                {salvandoCurso
-                  ? editandoCurso
-                    ? 'Salvando...'
-                    : 'Enviando...'
-                  : editandoCurso
-                    ? 'Salvar alterações'
-                    : isAdminPrincipal
-                      ? 'Publicar curso'
-                      : 'Enviar para aprovação do Master'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={fecharFormularioCurso}
-              >
-                Cancelar
-              </button>
-            </div>
-          </form>
-        </div>
+        <CursoForm
+          isAdminPrincipal={isAdminPrincipal}
+          editando={cursoEditando}
+          categoriaOptions={sugestoes.categoria}
+          salvando={salvandoCurso}
+          onSubmit={handleSalvarCurso}
+          onCancel={fecharFormularioCurso}
+        />
       )}
 
       <form
@@ -450,84 +269,16 @@ export function CatalogoCursos() {
         <>
           <div className="card-grid">
             {dados.content.map((curso) => (
-              <article key={curso.id} className="card">
-                <div className="card-top">
-                  <span className="badge badge-ramo">{curso.categoria}</span>
-                  <span className="badge badge-neutral">{curso.cargaHoraria}h</span>
-                </div>
-                <h2 className="card-title">{curso.titulo}</h2>
-                <p className="card-subtitle">Instrutor: {curso.instrutor}</p>
-                <p className="card-desc">{curso.descricao}</p>
-
-                {!isAdminPrincipal && cursoSolicitandoExclusaoId === curso.id && (
-                  <div className="review-request-box" style={{ marginBottom: '0.75rem' }}>
-                    <textarea
-                      rows={2}
-                      maxLength={400}
-                      placeholder="Motivo da exclusão para o Admin Master (opcional)..."
-                      value={motivoExclusaoCurso}
-                      onChange={(e) => setMotivoExclusaoCurso(e.target.value)}
-                    />
-                    <div className="review-form-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => {
-                          setCursoSolicitandoExclusaoId(null);
-                          setMotivoExclusaoCurso('');
-                        }}
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => setCursoExcluirAlvo(curso)}
-                      >
-                        Enviar pedido
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="card-footer card-footer-compact">
-                  <a
-                    className="btn btn-secondary"
-                    href={curso.linkAcesso}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Acessar curso
-                  </a>
-                  {isAdminPrincipal && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => iniciarEdicaoCurso(curso)}
-                    >
-                      Editar
-                    </button>
-                  )}
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => {
-                        if (isAdminPrincipal) {
-                          setCursoExcluirAlvo(curso);
-                        } else {
-                          setCursoSolicitandoExclusaoId(
-                            cursoSolicitandoExclusaoId === curso.id ? null : curso.id
-                          );
-                          setMotivoExclusaoCurso('');
-                        }
-                      }}
-                    >
-                      {isAdminPrincipal ? 'Excluir' : 'Solicitar exclusão'}
-                    </button>
-                  )}
-                </div>
-              </article>
+              <CursoCard
+                key={curso.id}
+                curso={curso}
+                isAdmin={isAdmin}
+                isAdminPrincipal={isAdminPrincipal}
+                exclusaoResetKey={exclusaoResetKey}
+                onEditar={iniciarEdicaoCurso}
+                onExcluirDireto={(alvo) => setExclusaoAlvo({ curso: alvo })}
+                onSolicitarExclusao={(alvo, motivo) => setExclusaoAlvo({ curso: alvo, motivo })}
+              />
             ))}
           </div>
 
@@ -541,17 +292,17 @@ export function CatalogoCursos() {
       )}
 
       <ConfirmModal
-        open={Boolean(cursoExcluirAlvo)}
+        open={Boolean(exclusaoAlvo)}
         title={
           isAdminPrincipal
             ? 'Confirmar exclusão de curso'
             : 'Confirmar solicitação de exclusão'
         }
         message={
-          cursoExcluirAlvo
+          exclusaoAlvo
             ? isAdminPrincipal
-              ? `Deseja excluir definitivamente o curso "${cursoExcluirAlvo.titulo}"?`
-              : `Enviar solicitação ao Admin Master para excluir o curso "${cursoExcluirAlvo.titulo}"?`
+              ? `Deseja excluir definitivamente o curso "${exclusaoAlvo.curso.titulo}"?`
+              : `Enviar solicitação ao Admin Master para excluir o curso "${exclusaoAlvo.curso.titulo}"?`
             : ''
         }
         detail={
@@ -564,7 +315,7 @@ export function CatalogoCursos() {
         confirmLabel="Sim"
         cancelLabel="Não"
         onConfirm={confirmarExclusaoCurso}
-        onCancel={() => setCursoExcluirAlvo(null)}
+        onCancel={() => setExclusaoAlvo(null)}
       />
     </section>
   );
