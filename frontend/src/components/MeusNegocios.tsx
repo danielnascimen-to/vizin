@@ -15,27 +15,21 @@ import type {
   PaginaResponse,
   Servico,
   SolicitacaoExclusaoNegocio,
-  StatusModeracao,
   TipoAtendimento,
   TipoAvaliacao
 } from '../types/api';
 import {
-  buildInstagramLink,
-  formatTipoAtendimento,
   normalizeUrlWithHttps,
-  sanitizeExternalUrl,
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
-import { sanitizeImageUrl } from '../utils/imageHelpers';
 import { geocodificarEndereco } from '../utils/geoHelpers';
 import { LOCALIZACOES_NITEROI_REGIAO } from '../utils/locationOptions';
 import { AutocompleteInput } from './AutocompleteInput';
 import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
-import { ChatModeracao } from './ChatModeracao';
 import { ConfirmModal } from './ConfirmModal';
-import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
 import { ImageUploadField } from './ImageUploadField';
+import { NegocioCard } from './NegocioCard';
 import { Pagination } from './Pagination';
 
 const RAMOS_ATUACAO_SUGERIDOS = [
@@ -98,12 +92,6 @@ const INITIAL_FORM: EmpreendedorFormState = {
   imagemUrl: ''
 };
 
-function statusBadgeClass(status: StatusModeracao): string {
-  if (status === 'APROVADO') return 'badge badge-approved';
-  if (status === 'REJEITADO') return 'badge badge-rejected';
-  return 'badge badge-pending';
-}
-
 interface MeusNegociosProps {
   unreadMap?: Record<number, NotificacaoItem>;
   onMarcarLida?: (empreendedorId: number, ultimaMensagemId: number) => void;
@@ -150,9 +138,10 @@ export function MeusNegocios({
   const [loadingAvaliacoes, setLoadingAvaliacoes] = useState(false);
   const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<AvaliacaoAlvoPainel | null>(null);
   const [exclusoesNegocio, setExclusoesNegocio] = useState<SolicitacaoExclusaoNegocio[]>([]);
-  const [solicitandoExclusaoEmpId, setSolicitandoExclusaoEmpId] = useState<number | null>(null);
-  const [motivoExclusaoNegocio, setMotivoExclusaoNegocio] = useState('');
-  const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<Empreendedor | null>(null);
+  const [confirmExclusaoEmp, setConfirmExclusaoEmp] = useState<{
+    emp: Empreendedor;
+    motivo: string;
+  } | null>(null);
   const [enviandoExclusaoEmp, setEnviandoExclusaoEmp] = useState(false);
   const [confirmExclusaoDiretaEmp, setConfirmExclusaoDiretaEmp] = useState<Empreendedor | null>(null);
   const [excluindoDiretoEmp, setExcluindoDiretoEmp] = useState(false);
@@ -401,8 +390,8 @@ export function MeusNegocios({
 
   async function confirmarSolicitacaoExclusaoNegocio() {
     if (!confirmExclusaoEmp) return;
-    const motivo = motivoExclusaoNegocio.trim();
-    if (!motivo) {
+    const { emp, motivo } = confirmExclusaoEmp;
+    if (!motivo.trim()) {
       setErro('Informe o motivo da exclusão do negócio.');
       setConfirmExclusaoEmp(null);
       return;
@@ -411,12 +400,10 @@ export function MeusNegocios({
     setErro('');
     setSucesso('');
     try {
-      await api.solicitarExclusaoNegocio(confirmExclusaoEmp.id, motivo);
-      setSolicitandoExclusaoEmpId(null);
-      setMotivoExclusaoNegocio('');
+      await api.solicitarExclusaoNegocio(emp.id, motivo.trim());
       setConfirmExclusaoEmp(null);
       setSucesso(
-        `Solicitação de exclusão de "${confirmExclusaoEmp.nomeNegocio}" enviada para aprovação da moderação.`
+        `Solicitação de exclusão de "${emp.nomeNegocio}" enviada para aprovação da moderação.`
       );
       await carregar(page);
     } catch (err) {
@@ -743,201 +730,38 @@ export function MeusNegocios({
           ) : (
             <>
               <div className="stack-list">
-                {dados.content.map((emp) => {
-                  const insta = buildInstagramLink(emp.instagram);
-                  const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
-                  const imgUrl = sanitizeImageUrl(emp.imagemUrl);
-                  const emEdicao = editando?.id === emp.id;
-
-                  return (
-                    <article
-                      key={emp.id}
-                      className={emEdicao ? 'list-card list-card-editing' : 'list-card'}
-                    >
-                      <div className="list-card-media-row">
-                        {imgUrl && (
-                          <img
-                            src={imgUrl}
-                            alt={`Foto de ${emp.nomeNegocio}`}
-                            className="list-card-thumb"
-                          />
-                        )}
-                        <div className="list-card-body">
-                          <div className="card-top">
-                            <strong>{emp.nomeNegocio}</strong>
-                            <span className={statusBadgeClass(emp.status)}>{emp.status}</span>
-                          </div>
-                          <p className="card-subtitle">
-                            {emp.ramoAtuacao} • {formatTipoAtendimento(emp.tipoAtendimento)} •{' '}
-                            {emp.localizacao}
-                          </p>
-                          <p className="small-meta">
-                            {emp.telefone} • {emp.email}
-                          </p>
-                        </div>
-                      </div>
-                      {(insta || siteUrl) && (
-                        <div className="social-links social-links-compact">
-                          {insta && (
-                            <a
-                              href={insta.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="link-pill"
-                            >
-                              {insta.handle}
-                            </a>
-                          )}
-                          {siteUrl && (
-                            <a
-                              href={siteUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="link-pill"
-                            >
-                              Portfólio / Site ↗
-                            </a>
-                          )}
-                        </div>
-                      )}
-                      {emp.status === 'REJEITADO' && emp.motivoRejeicao && (
-                        <div className="rejection-box">
-                          <strong>Motivo da rejeição:</strong> {emp.motivoRejeicao}
-                        </div>
-                      )}
-                      <div className="list-card-actions">
-                        <button
-                          type="button"
-                          className={
-                            emp.status === 'REJEITADO'
-                              ? 'btn btn-primary btn-sm'
-                              : 'btn btn-secondary btn-sm'
-                          }
-                          onClick={() => iniciarEdicao(emp)}
-                        >
-                          {emp.status === 'REJEITADO'
-                            ? 'Corrigir e reenviar'
-                            : 'Editar cadastro'}
-                        </button>
-                        {emp.status === 'APROVADO' && (
-                          <>
-                            <button
-                              type="button"
-                              className={
-                                servicosAbertoId === emp.id
-                                  ? 'btn btn-primary btn-sm'
-                                  : 'btn btn-secondary btn-sm'
-                              }
-                              onClick={() =>
-                                setServicosAbertoId(servicosAbertoId === emp.id ? null : emp.id)
-                              }
-                            >
-                              {servicosAbertoId === emp.id
-                                ? 'Fechar produtos/serviços'
-                                : 'Produtos / Serviços'}
-                            </button>
-                            <RatingPill
-                              resumo={resumosEmp[emp.id]}
-                              onClick={() =>
-                                setAvaliacaoAlvo({
-                                  tipo: 'EMPREENDEDOR',
-                                  id: emp.id,
-                                  titulo: emp.nomeNegocio,
-                                  subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
-                                  donoUsuarioId: emp.usuarioId
-                                })
-                              }
-                            />
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          className={
-                            unreadMap[emp.id]
-                              ? 'btn btn-notif btn-sm'
-                              : 'btn btn-ghost btn-sm'
-                          }
-                          onClick={() =>
-                            setChatAbertoId(chatAbertoId === emp.id ? null : emp.id)
-                          }
-                        >
-                          {chatAbertoId === emp.id ? 'Fechar mensagens' : 'Mensagens com admin'}
-                          {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
-                        </button>
-                        {emp.status !== 'APROVADO' ? (
-                          <button
-                            type="button"
-                            className="btn-link-danger"
-                            onClick={() => {
-                              setErro('');
-                              setConfirmExclusaoDiretaEmp(emp);
-                            }}
-                          >
-                            Excluir
-                          </button>
-                        ) : exclusoesNegocio.some(
-                          (s) => s.empreendedorId === emp.id && s.status === 'PENDENTE'
-                        ) ? (
-                          <span className="badge badge-pending">Exclusão em análise</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-link-danger"
-                            onClick={() => {
-                              setSolicitandoExclusaoEmpId(
-                                solicitandoExclusaoEmpId === emp.id ? null : emp.id
-                              );
-                              setMotivoExclusaoNegocio('');
-                              setErro('');
-                            }}
-                          >
-                            {solicitandoExclusaoEmpId === emp.id ? 'Cancelar' : 'Solicitar exclusão'}
-                          </button>
-                        )}
-                      </div>
-                      {emp.status === 'APROVADO' && solicitandoExclusaoEmpId === emp.id && (
-                        <div className="review-request-box">
-                          <textarea
-                            rows={2}
-                            maxLength={400}
-                            placeholder="Explique ao administrador por que deseja excluir este negócio..."
-                            value={motivoExclusaoNegocio}
-                            onChange={(e) => setMotivoExclusaoNegocio(e.target.value)}
-                          />
-                          <div className="review-form-actions">
-                            <span className="small-meta">{motivoExclusaoNegocio.length}/400</span>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => {
-                                if (!motivoExclusaoNegocio.trim()) {
-                                  setErro('Informe o motivo antes de enviar a solicitação de exclusão.');
-                                  return;
-                                }
-                                setConfirmExclusaoEmp(emp);
-                              }}
-                            >
-                              Enviar para aprovação do Admin
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {servicosAbertoId === emp.id && emp.status === 'APROVADO' && (
-                        <GerenciarServicosNegocio
-                          empreendedorId={emp.id}
-                          nomeNegocio={emp.nomeNegocio}
-                        />
-                      )}
-                      {chatAbertoId === emp.id && (
-                        <ChatModeracao
-                          empreendedorId={emp.id}
-                          onMensagensLidas={onMarcarLida}
-                          placeholder="Tire dúvidas ou envie esclarecimentos para a moderação..."
-                        />
-                      )}
-                    </article>
-                  );
-                })}
+                {dados.content.map((emp) => (
+                  <NegocioCard
+                    key={emp.id}
+                    emp={emp}
+                    resumo={resumosEmp[emp.id]}
+                    exclusoes={exclusoesNegocio.filter((s) => s.empreendedorId === emp.id)}
+                    naoLidas={unreadMap[emp.id] ? 1 : 0}
+                    emEdicao={editando?.id === emp.id}
+                    servicosAberto={servicosAbertoId === emp.id}
+                    chatAberto={chatAbertoId === emp.id}
+                    onEditar={iniciarEdicao}
+                    onAbrirChat={(id) => setChatAbertoId(chatAbertoId === id ? null : id)}
+                    onAbrirServicos={(id) =>
+                      setServicosAbertoId(servicosAbertoId === id ? null : id)
+                    }
+                    onAbrirAvaliacoes={(alvo) =>
+                      setAvaliacaoAlvo({
+                        tipo: 'EMPREENDEDOR',
+                        id: alvo.id,
+                        titulo: alvo.nomeNegocio,
+                        subtitulo: `${alvo.ramoAtuacao} • ${alvo.localizacao}`,
+                        donoUsuarioId: alvo.usuarioId
+                      })
+                    }
+                    onSolicitarExclusao={(alvo, motivo) =>
+                      setConfirmExclusaoEmp({ emp: alvo, motivo })
+                    }
+                    onExcluirDireto={(alvo) => setConfirmExclusaoDiretaEmp(alvo)}
+                    onMensagensLidas={onMarcarLida}
+                    onErro={setErro}
+                  />
+                ))}
               </div>
               <Pagination
                 page={dados.page}
@@ -1088,7 +912,7 @@ export function MeusNegocios({
         title="Confirmar solicitação de exclusão"
         message={
           confirmExclusaoEmp
-            ? `Enviar pedido para excluir o negócio "${confirmExclusaoEmp.nomeNegocio}"?`
+            ? `Enviar pedido para excluir o negócio "${confirmExclusaoEmp.emp.nomeNegocio}"?`
             : ''
         }
         detail="A exclusão definitiva só acontece após aprovação da moderação (seus serviços vinculados também serão removidos)."
