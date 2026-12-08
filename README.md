@@ -41,6 +41,7 @@ Uma plataforma full-stack para aproximar moradores de empreendedores locais, dar
 - [Testes e qualidade](#-testes-e-qualidade)
 - [Deploy e infraestrutura](#-deploy-e-infraestrutura)
 - [Roadmap](#-roadmap)
+- [Licença](#-licença)
 - [Autor](#-autor)
 
 ---
@@ -535,6 +536,12 @@ Evoluções planejadas para cenários de maior escala em nuvem:
 - [ ] Ampliação de rate limiting distribuído/WAF na borda e cotas por conta.
 - [ ] Melhorias de observabilidade, métricas e alertas.
 - [ ] Paginação completa e cache de leitura em consultas administrativas de alto volume.
+
+---
+
+## 📄 Licença
+
+Este projeto está licenciado sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.
 
 ---
 
