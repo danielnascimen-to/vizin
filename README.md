@@ -1,6 +1,7 @@
 <div align="center">
 
-# Vizin
+<img src="https://ik.imagekit.io/z46iokdm7/Gemini_Generated_Image_c4yfw5c4yfw5c4yf.png" alt="Logo do Vizin" width="420" />
+
 ### Rede de Empreendedores Locais de Niterói e Região
 
 **O melhor do seu bairro, a um toque.**
