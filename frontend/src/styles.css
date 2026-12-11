@@ -4387,12 +4387,12 @@ textarea {
 }
 /* === BLOCO 2 V19 ENDERECO E TEXTAREA (END) === */
 
-/* === ALINHAMENTO UNIFORME CARDS (SERVICOS E MURAL) === */
+/* === ALINHAMENTO UNIFORME CARDS (SERVICOS, MURAL E CURSOS) === */
 .card-grid {
   align-items: stretch;
 }
 
-.card-grid .card-body-padded .card-title {
+.card-grid .card .card-title {
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -4400,7 +4400,7 @@ textarea {
   overflow: hidden;
 }
 
-.card-grid .card-body-padded .card-desc {
+.card-grid .card .card-desc {
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -4409,11 +4409,11 @@ textarea {
 }
 
 @media (min-width: 620px) {
-  .card-grid .card-body-padded .card-title {
+  .card-grid .card .card-title {
     min-height: calc(1.3em * 2);
   }
 
-  .card-grid .card-body-padded .card-subtitle {
+  .card-grid .card .card-subtitle {
     line-height: 1.4;
     min-height: 1.4em;
     white-space: nowrap;
@@ -4421,20 +4421,20 @@ textarea {
     text-overflow: ellipsis;
   }
 
-  .card-grid .card-body-padded .card-desc {
+  .card-grid .card .card-desc {
     min-height: calc(1.45em * 3);
   }
 
-  .card-grid .card-body-padded .meta-list div {
+  .card-grid .card .meta-list div {
     align-items: baseline;
   }
 
-  .card-grid .card-body-padded .meta-list dt {
+  .card-grid .card .meta-list dt {
     flex-shrink: 0;
     white-space: nowrap;
   }
 
-  .card-grid .card-body-padded .meta-list dd {
+  .card-grid .card .meta-list dd {
     flex: 1 1 auto;
     min-width: 0;
     white-space: nowrap;
