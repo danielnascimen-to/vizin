@@ -4386,3 +4386,59 @@ textarea {
   box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
 }
 /* === BLOCO 2 V19 ENDERECO E TEXTAREA (END) === */
+
+/* === ALINHAMENTO UNIFORME CARDS (SERVICOS E MURAL) === */
+.card-grid {
+  align-items: stretch;
+}
+
+.card-grid .card-body-padded .card-title {
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-grid .card-body-padded .card-desc {
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (min-width: 620px) {
+  .card-grid .card-body-padded .card-title {
+    min-height: calc(1.3em * 2);
+  }
+
+  .card-grid .card-body-padded .card-subtitle {
+    line-height: 1.4;
+    min-height: 1.4em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .card-grid .card-body-padded .card-desc {
+    min-height: calc(1.45em * 3);
+  }
+
+  .card-grid .card-body-padded .meta-list div {
+    align-items: baseline;
+  }
+
+  .card-grid .card-body-padded .meta-list dt {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .card-grid .card-body-padded .meta-list dd {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
